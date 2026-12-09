@@ -1,0 +1,1 @@
+alter table public.futebol_state add column legacy_seed jsonb;
