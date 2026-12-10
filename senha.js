@@ -4,7 +4,10 @@ let resetToken = params.get('token');
 const invalidLink = params.has('error');
 if (resetToken || invalidLink) history.replaceState(null, '', location.pathname);
 const message = document.getElementById('auth-message');
-function notify(text) { message.textContent = text; }
+function notify(text, state = 'info') {
+  message.textContent = text;
+  message.setAttribute('data-state', state);
+}
 let authPromise;
 async function authClient() {
   authPromise ??= import('https://esm.sh/@neon/neon-js@0.10.2').then(({ createClient }) =>
@@ -35,21 +38,46 @@ if (resetToken && resetForm) {
 } else if (invalidLink) {
   notify('Este link expirou ou não é válido. Solicite outro abaixo.');
 }
+let requestingLink = false;
+let linkRequested = false;
+let resendUntil = 0;
+let resendTimer;
+function updateRequestButton() {
+  const button = requestForm?.querySelector('button[type=submit]');
+  if (!button) return;
+  const remaining = Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000));
+  button.disabled = requestingLink || remaining > 0;
+  button.textContent = requestingLink ? 'Enviando...' :
+    linkRequested ? (remaining ? 'Reenviar link (' + remaining + 's)' : 'Reenviar link') : 'Enviar link por e-mail';
+  if (!remaining && resendTimer) {
+    clearInterval(resendTimer);
+    resendTimer = null;
+  }
+}
 requestForm?.addEventListener('submit', async event => {
   event.preventDefault();
-  const button = requestForm.querySelector('button[type=submit]');
+  if (requestingLink || Date.now() < resendUntil) return;
   const email = String(new FormData(requestForm).get('email') || '').trim();
-  button.disabled = true;
+  requestingLink = true;
+  updateRequestButton();
+  notify('Enviando solicitação...', 'loading');
   try {
     const client = await authClient();
     const { error } = await client.requestPasswordReset({
       email, redirectTo: new URL('./senha.html', location.href).href
     });
     if (error) throw error;
-    notify('Se este e-mail tem uma conta, enviaremos um link para definir a senha. Confira também o spam.');
+    linkRequested = true;
+    resendUntil = Date.now() + 30000;
+    notify('Solicitação enviada! Se este e-mail está cadastrado, o link chegará em instantes. Confira sua caixa de entrada e o spam.', 'success');
+    clearInterval(resendTimer);
+    resendTimer = setInterval(updateRequestButton, 1000);
   } catch {
-    notify('Não foi possível solicitar o link. Confira a conexão e tente novamente.');
-  } finally { button.disabled = false; }
+    notify('Não foi possível enviar o link. Confira a conexão e tente novamente.', 'error');
+  } finally {
+    requestingLink = false;
+    updateRequestButton();
+  }
 });
 function matchingPasswords(form) {
   const fields = new FormData(form);
