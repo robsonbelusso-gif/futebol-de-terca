@@ -5,7 +5,7 @@ const dataUrl = 'https://ep-twilight-glitter-bdsmbndl.apirest.c-8.us-east-2.aws.
 let neonClient;
 function getNeonClient() {
   neonClient ??= import('https://esm.sh/@neon/neon-js@0.10.2/supabase')
-    .then(({ createClient }) => createClient({ authUrl, dataApiUrl: dataUrl + '/rest/v1' }))
+    .then(({ createClient }) => createClient({ auth: { url: authUrl }, dataApi: { url: dataUrl + '/rest/v1' } }))
     .catch(error => {
       neonClient = null;
       throw error;
