@@ -368,7 +368,7 @@ function syncPanel() {
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
   return title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
-    ' <button onclick="leave()">Sair</button>' + recoveryLinks() + '<p>' + supportLink + ' · ' + billingLink + '</p></div>';
+    recoveryLinks() + '<p>' + supportLink + ' · ' + billingLink + '</p></div>';
 }
 
 async function login(event) {
