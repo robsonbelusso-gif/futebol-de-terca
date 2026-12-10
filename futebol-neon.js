@@ -263,7 +263,7 @@ async function sync() {
       groupRegistrationPending = rows.length === 0;
       db = null;
       $('nav').innerHTML = '';
-      status(groupRegistrationPending ? 'Configure seu grupo para começar' : 'Conta sem acesso ao App Futebol');
+      status(groupRegistrationPending ? 'Configure seu grupo para começar' : 'Conta sem acesso ao Sodotarp Futebol');
       render();
       return;
     }
