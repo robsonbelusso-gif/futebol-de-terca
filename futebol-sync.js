@@ -143,12 +143,14 @@ function remainingCredit() {
 }
 
 function creditSummary() {
+  if (!db._appConfig?.creditDisplayName) return '';
   return '<p>' + esc(db._appConfig?.creditDisplayName || '') + ' · Crédito de ' + money(creditAmount) +
     ' · Saldo restante ' + money(remainingCredit()) +
     ' · Compensação até setembro de 2027. Cobrança normal a partir de outubro de 2027.</p>';
 }
 
 function closingSummary(d) {
+  if (!db._appConfig?.creditDisplayName) return '';
   const bbq = d.f.Churrasco[11] || 0;
   const chope = d.closingDraft2026.amount;
   return '<p>Encerramento: ' + money(bbq + chope) + ' · Churrasco ' + money(bbq) +
@@ -423,8 +425,9 @@ async function leave() {
   groupRegistrationPending = false;
   lastCacheWrite = null;
   mode = 'local';
-  db = openLegacy();
-  status('Modo local');
+  db = null;
+  privateConfig = null;
+  status('Entre para acessar seu grupo');
   render();
 }
 
@@ -518,8 +521,9 @@ async function startApp() {
     } else tab = 'Configurações';
     status('Conectando');
   } else {
-    db = privateConfig ? openLegacy() : null;
-    if (!currentStatus) status('Modo local');
+    db = null;
+    privateConfig = null;
+    if (!currentStatus) status('Entre para acessar seu grupo');
   }
   render();
   await sync();
