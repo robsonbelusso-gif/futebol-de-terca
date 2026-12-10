@@ -163,6 +163,7 @@ let currentStatus = '';
 let timer;
 let busy = false;
 let conflicting = false;
+let groupRegistrationPending = false;
 let lastCacheWrite = cache;
 const recoveryKey = () => cachePrefix + account + ':recuperacao:' + Date.now() + ':' + Math.random().toString(36).slice(2);
 
@@ -257,12 +258,14 @@ async function sync() {
     const rows = await readCloud('revision,payload');
     if (rows.length !== 1) {
       mode = 'unauthorized';
+      groupRegistrationPending = rows.length === 0;
       db = null;
       $('nav').innerHTML = '';
-      status('Conta sem acesso ao Futebol de Terça');
+      status(groupRegistrationPending ? 'Configure seu grupo para começar' : 'Conta sem acesso ao App Futebol');
       render();
       return;
     }
+    groupRegistrationPending = false;
     const remote = rows[0];
     if (remote.payload?._appConfig) {
       privateConfig = remote.payload._appConfig;
@@ -322,12 +325,39 @@ async function sync() {
   }
 }
 
+const supportLink = '<a href="mailto:suporte@sodotarp.com.br">Suporte</a>';
+const billingLink = '<a href="mailto:cobranca@sodotarp.com.br">Cobrança</a>';
+
+async function createGroup(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  const name = String(new FormData(form).get('groupName') || '').trim();
+  if (!name || !groupRegistrationPending) return;
+  button.disabled = true;
+  try {
+    const client = await getNeonClient();
+    const { data, error } = await client.rpc('futebol_start_trial', { group_name: name });
+    if (error || !data) throw Error('Cadastro indisponível');
+    await sync();
+  } catch {
+    status('Não foi possível criar o grupo. Tente novamente ou fale com o suporte.');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function syncPanel() {
   const title = '<div class="card"><h2>Conta e sincronização</h2>';
   if (!account) return title +
     '<form onsubmit="login(event)"><label>E-mail <input name="email" type="email" autocomplete="username" required></label> ' +
     '<label>Código <input name="otp" inputmode="numeric" autocomplete="one-time-code"></label> ' +
     '<button type="submit">Enviar código ou entrar</button></form><p>Entre para sincronizar seus dados entre aparelhos.</p></div>';
+  if (groupRegistrationPending) return title +
+    '<h3>Crie seu grupo</h3><p>30 dias grátis. Depois, R$ 9,99 por mês por grupo.</p>' +
+    '<form onsubmit="createGroup(event)"><label>Nome do grupo <input name="groupName" maxlength="80" required></label> ' +
+    '<button type="submit">Começar período gratuito</button></form><p>' + supportLink + '</p>' +
+    '<button onclick="leave()">Sair</button></div>';
   let actions = '<button onclick="sync()">Sincronizar agora</button>';
   if (mode === 'migration') actions =
     '<p>A primeira migração deve ser feita pelo ícone já instalado no iPhone. Confira os registros e exporte um backup antes de enviar. Se precisar, restaure aqui o arquivo exportado no iPhone.</p>' +
@@ -336,7 +366,7 @@ function syncPanel() {
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
   return title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
-    ' <button onclick="leave()">Sair</button>' + recoveryLinks() + '</div>';
+    ' <button onclick="leave()">Sair</button>' + recoveryLinks() + '<p>' + supportLink + ' · ' + billingLink + '</p></div>';
 }
 
 async function login(event) {
@@ -390,6 +420,7 @@ async function leave() {
   localStorage.removeItem(sessionKey);
   session = account = cache = null;
   conflicting = false;
+  groupRegistrationPending = false;
   lastCacheWrite = null;
   mode = 'local';
   db = openLegacy();
