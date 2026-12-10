@@ -1,1 +1,18 @@
-{"name":"Futebol de Terça","short_name":"Futebol","id":"/futebol-de-terca/","start_url":"/futebol-de-terca/","scope":"/futebol-de-terca/","display":"standalone","background_color":"#f1f5f9","theme_color":"#14283e","icons":[{"src":"apple-touch-icon.png","sizes":"180x180","type":"image/png","purpose":"any"}]}
+{
+  "name": "Sodotarp Futebol",
+  "short_name": "Futebol",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#14283e",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
