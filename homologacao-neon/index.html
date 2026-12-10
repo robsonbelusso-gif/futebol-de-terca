@@ -1,0 +1,606 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>App Futebol · Homologação</title><link rel="icon" type="image/png" href="../apple-touch-icon.png?v=14"><link rel="apple-touch-icon" sizes="180x180" href="/futebol-de-terca/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Futebol de Terça"><style>*{box-sizing:border-box}body{font:16px system-ui;margin:0;background:#f1f5f9;color:#172536}header{background:#14283e;color:white;padding:20px}main{max-width:1000px;margin:auto;padding:12px}button,input,select{font:inherit;padding:9px;border:1px solid #cbd5e1;border-radius:8px;background:white;color:#172536}button{cursor:pointer}button.active{background:#163e65;color:white}nav{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.card{background:white;border-radius:12px;padding:14px;margin:10px 0;overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}h2{margin:0 0 12px}small{color:#526477}textarea{width:100%;min-height:220px;font:inherit} .money{font-size:25px;font-weight:bold}input[type=number]{width:90px}.monthly-table{padding:8px}.monthly-table table{table-layout:fixed;white-space:normal}.monthly-table th,.monthly-table td{padding:8px 4px;overflow-wrap:anywhere;vertical-align:middle}.monthly-table th:nth-child(1){width:34%}.monthly-table th:nth-child(2){width:32%}.monthly-table th:nth-child(3){width:34%}.monthly-table select{width:100%;min-width:0;padding:8px 2px;font-size:16px}@media(max-width:480px){.monthly-table th,.monthly-table td{font-size:14px}}.monthly-status{display:inline-block;padding:3px 6px;border-radius:6px;font-weight:700}.monthly-status-exempt{color:#374151;background:#f1f2f4}.monthly-status-stopped{color:#4b4540;background:#f5f0eb}.monthly-table select.monthly-status-exempt,.monthly-table select.monthly-status-stopped{font-weight:700}.payables-table{padding:8px}.payables-table table{table-layout:fixed;white-space:normal}.payables-table th,.payables-table td{padding:8px 3px;vertical-align:middle;overflow-wrap:anywhere}.payables-table th:nth-child(1){width:25%}.payables-table th:nth-child(2){width:22%}.payables-table th:nth-child(3){width:25%}.payables-table th:nth-child(4){width:28%}.payables-table button{width:100%;min-width:0;min-height:44px;padding:7px 3px;white-space:normal;overflow-wrap:anywhere;line-height:1.25}@media(max-width:480px){.payables-table th,.payables-table td,.payables-table button{font-size:13px}}.grill-row{display:flex;align-items:center;gap:10px;padding:12px}.grill-date{flex:0 0 42px;display:grid;gap:4px}.grill-players{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.6}.grill-actions{flex:0 0 125px;display:grid;gap:7px}.grill-actions label{display:flex;align-items:center;gap:3px;font-size:14px;min-height:44px}.grill-actions input{width:20px;height:20px;flex-shrink:0}.grill-actions button{font-size:14px;padding:8px 5px;min-height:40px}.grill-form{display:grid;gap:12px;margin-top:16px}.grill-form label{display:grid;gap:5px}.grill-form input,.grill-form select{width:100%;min-width:0}.grill-form>div{display:flex;gap:6px;flex-wrap:wrap}@media(max-width:360px){.grill-row{gap:6px;padding:9px}.grill-players{font-size:14px}.grill-actions{flex-basis:115px}}</style><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#14283e"></head><body><header><h2>⚽ Futebol de Terça</h2><select id="year" onchange="render()"><option>2026</option><option>2027</option></select> <span id="saveStatus" role="status" aria-live="polite"></span></header><main><nav id="nav"></nav><div id="out"></div></main><script>let initial;let db;let tab='Resumo',month=11,day='2026-12-08';const months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];const tabs=['Resumo','Jogadores','Mensalidades','Assadores','Jogos','Multas','Contas a pagar','Financeiro','Configurações'];const $=id=>document.getElementById(id),Y=()=> $('year').value,D=()=>db[Y()],esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=x=>Number(x).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),num=x=>typeof x==='number'?x:0,sum=a=>a.reduce((s,x)=>s+num(x),0);function change(fn){if(!canEdit())return;fn();save();render()}function table(h,rows,className=''){return '<div class="card '+className+'"><table><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}function playedGame(g){return Number.isInteger(g[1])&&Number.isInteger(g[2])}function fieldRate(d){return d.rate??100}function legacyFieldCost(d,m){let base=d===db['2026']?initial['2026']:initial['2027'];let offset=(base.f['Horário (Campo)'][m]||0)-base.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).length*100;return offset+d.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).reduce((s,g)=>s+(g[3]??100),0)}function fieldCost(d,m){let base=d===db['2026']?initial['2026']:initial['2027'];let offset=(base.f['Horário (Campo)'][m]||0)-base.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).length*100;return offset+d.g.filter(g=>playedGame(g)&&g[4]&&Number(g[4].slice(5,7))===m+1).reduce((s,g)=>s+(g[3]??100),0)}function pending(d){return d.g.filter(g=>playedGame(g)&&!g[4]).reduce((s,g)=>s+(g[3]??100),0)}function payField(i){let g=D().g[i];if(g[4]){if(confirm('Estornar pagamento?'))change(()=>g[4]=null);return}let date=prompt('Data do pagamento (AAAA-MM-DD)',Y()+'-'+String(month+1).padStart(2,'0')+'-01');if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!date.startsWith(Y()+'-')||!Number.isFinite(Date.parse(date)))return alert('Informe uma data válida no ano selecionado');change(()=>g[4]=date)}function editRate(){let d=D(),v=prompt('Valor por jogo (apenas próximos jogos)',fieldRate(d));if(v===null||!v.trim())return;let n=Number(v.replace(',','.'));if(!Number.isFinite(n)||n<0)return alert('Valor inválido');change(()=>d.rate=n)}function totals(d){let m=d.p.reduce((s,p)=>s+sum(p.m),0),f=Object.entries(d.f),extra=sum(d.f['Outras Entradas/Saldos']||[]),expenses=f.filter(([k])=>k!=='Outras Entradas/Saldos'&&k!=='Receita do Mês').reduce((s,[k,v])=>s+(k==='Horário (Campo)'?Array.from({length:12},(_,i)=>fieldCost(d,i)).reduce((a,b)=>a+b,0):sum(v)),0),fine=d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0);return [m,extra,fine,expenses,m+extra+fine-expenses+(d.cashAdjustment||0)]}function monthlyStatusClass(value){return value==='Isento'?'monthly-status-exempt':value==='Parou'?'monthly-status-stopped':''}function monthlyRecord(value){let className=monthlyStatusClass(value);return className?'<span class="monthly-status '+className+'">'+esc(value)+'</span>':esc(value)}function render(){if(!db){$('nav').innerHTML="";$('out').innerHTML=syncPanel();return}let d=D(),p=d.p,g=d.g,html='';$('nav').innerHTML=tabs.map(t=>`<button class="${tab===t?'active':''}" onclick="tab='${t}';render()">${t}</button>`).join('');if(tab==='Resumo'){let [m,e,f,x,b]=totals(d),played=g.filter(a=>a[1]!=null&&a[2]!=null);html=`<div class="card"><h2>Saldo ${Y()}</h2><div class="money">${money(b)}</div><p>Mensalidades ${money(m)} · Outras entradas ${money(e)} · Multas recebidas ${money(f)} · Despesas ${money(x)}</p><p>Horários a pagar ${money(pending(d))} · Saldo projetado ${money(b-pending(d))}</p><p>${played.length} jogos realizados · ${p.filter(x=>x.a).length} jogadores ativos</p></div>`+table(['Time','Vitórias','Empates','Pontos','Gols'],[1,2].map(i=>{let j=3-i,v=played.filter(a=>a[i]>a[j]).length,e=played.filter(a=>a[i]===a[j]).length;return [i===1?'🔴 Vermelho':'🔵 Azul',v,e,v*3+e,sum(played.map(a=>a[i]))]}))}if(tab==='Jogadores'){html='<div class="card"><button onclick="addPlayer()">+ Jogador</button></div>'+table(['Nome','Time','Situação','Editar'],p.map((x,i)=>[esc(x.n),esc(x.t),x.a?'Ativo':'Inativo',`<button onclick="editPlayer(${i})">Editar</button>`]))}if(tab==='Mensalidades'){html=`<div class="card"><select onchange="month=+this.value;render()">${months.map((m,i)=>`<option value="${i}" ${i===month?'selected':''}>${m}</option>`).join('')}</select><p>Recebido no mês: ${money(sum(p.map(x=>x.m[month])))}</p>${creditSummary()}<small>Em branco = sem registro; Isento e Parou preservados. Toque para lançar.</small></div>`+table(['Jogador','Registro','Ação'],p.map((x,i)=>[esc(x.t)+' '+esc(x.n),creditLabel(x,Y(),month)|| monthlyRecord(x.m[month]==null?(x.a?(Y()==='2027'&&!x.v?'Isento':'Sem registro'):'Inativo'):typeof x.m[month]==='number'?money(x.m[month]):x.m[month]),creditMonth(x,Y(),month)&&typeof x.m[month]!=='number'?'Compensação automática':`<select class="${monthlyStatusClass(x.m[month]??(Y()==='2027'&&!x.v?'Isento':''))}" aria-label="Mensalidade" onchange="paySelect(${i},this.value)">${[["", "Pendente"],["50","R$ 50,00"],["Isento","Isento"],["Parou","Parou"],...(typeof x.m[month]=== "number"&&x.m[month]!==50?[[String(x.m[month]),money(x.m[month])]]:[])].map(([v,l])=>`<option value="${v}" ${String(x.m[month]??(Y()==='2027'&&!x.v?'Isento':''))===v?'selected':''}>${l}</option>`).join("")}</select>`]), 'monthly-table')}if(tab==='Assadores')html=renderGrill();if(tab==='Jogos'){html='<div class="card"><button onclick="gameForm(-1)">+ Jogo</button><div id="gameForm"></div></div>'+table(['Data','🔴','🔵','Editar'],g.map((x,i)=>[esc(x[0]),esc(x[1]??'—'),esc(x[2]??'—'),`<button onclick="gameForm(${i})">Editar / Placar</button>`]))}if(tab==='Contas a pagar'){html='<div class="card"><h2>Horários a pagar: '+money(pending(d))+'</h2><p>Somente pagamentos confirmados saem do caixa.</p></div>'+table(['Jogo','Valor','Pagamento','Ação'],g.map((x,i)=>[x,i]).filter(([x])=>playedGame(x)).map(([x,i])=>[esc(x[0]),money(x[3]??100),esc(x[4]||'Pendente'),'<button onclick="payField('+i+')">'+(x[4]?'Estornar':'Confirmar pagamento')+'</button>']), 'payables-table')}if(tab==='Financeiro'){html=`<div class="card"><select onchange="month=+this.value;render()">${months.map((m,i)=>`<option value="${i}" ${i===month?'selected':''}>${m}</option>`).join('')}</select><p>Saldo anual: ${money(totals(d)[4])}</p>${Y()==='2026'&&month===11?closingSummary(d):''}<p>Valor por jogo: ${money(fieldRate(d))} <button onclick="editRate()">Editar valor</button></p><p>Horários pendentes: ${money(pending(d))} · Saldo após quitar: ${money(totals(d)[4]-pending(d))}</p><small>Horário sai do caixa somente após confirmação. Ajuste de conciliação: ${money(d.cashAdjustment||0)}.</small></div>`+table(['Categoria','Valor','Editar'],Object.entries(d.f).map(([k,a])=>[esc(k),money(k==='Horário (Campo)'?fieldCost(d,month):a[month]||0),k==='Horário (Campo)'?'Automático':`<button onclick="finance(${Object.keys(d.f).indexOf(k)})">Editar</button>`]).concat([['Multas recebidas (ano)',money(d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0)),'Automático']]))+ '<div class="card"><h2>Despesas extras — '+months[month]+'</h2><button onclick="extraForm(-1)">+ Despesa extra</button></div>'+table(['Descrição','Valor','Ações'],extraItems().map((x,i)=>[esc(x.description),money(x.value),'<button onclick="extraForm('+i+')">Editar</button> <button onclick="deleteExtra('+i+')">Excluir</button>']))}if(tab==='Multas'){html='<div class="card"><button onclick="fine()">+ Multa</button><div id="fineForm"></div><p>2027: R$ 10 por atraso ou falta de confirmação até terça às 13h. Lançamento manual para evitar cobranças indevidas.</p></div>'+table(['Jogador','Motivo','Valor','Situação','Excluir'],d.fine.map((x,i)=>[esc(x.n),esc(x.reason),money(x.v),`<button onclick="change(()=>D().fine[${i}].paid=!D().fine[${i}].paid)">${x.paid?'Pago':'Pendente'}</button>`,`<button onclick="deleteFine(${i})">Excluir</button>`]))}if(tab==='Presenças'){let s=d.s[day]||{};html=`<div class="card"><input type="date" value="${day}" onchange="day=this.value;render()"><p>⚠️ Pendente · ✅ Confirmado · ❎ Substituto · ❌ Ausente · 🍖 Churrasco</p><button onclick="guest()">+ Convidado</button></div>`+table(['Jogador','Presença','🍖'],p.filter(x=>x.a).map(x=>[x.t+' '+esc(x.n),`<select onchange="presence(${p.indexOf(x)},this.value)">${['⚠️','✅','❎','❌'].map(v=>`<option ${v===(s[x.n]?.status||'⚠️')?'selected':''}>${v}</option>`).join('')}</select>`, `<input type="checkbox" ${s[x.n]?.bbq?'checked':''} onchange="bbq(${p.indexOf(x)},this.checked)">`]))+`<div class="card"><textarea id="wa" readonly>${esc(wa())}</textarea><button onclick="copyWA()">Copiar lista WhatsApp</button></div>`}if(tab==='Configurações')html=syncPanel()+"<div class=\"card\"><h2>Backup dos dados</h2><button onclick=\"backup()\">Exportar backup</button> <label>Restaurar backup <input type=\"file\" accept=\".json\" onchange=\"restore(this)\"></label><p><small>Exporte um backup antes de migrar ou restaurar dados.</small></p></div>";$('out').innerHTML=html}function addPlayer(){let n=prompt('Nome');if(!n)return;let t=confirm('Time Azul? OK = Azul; Cancelar = Vermelho')?'🔵':'🔴';change(()=>D().p.push({n,t,a:true,v:50,m:Array(12).fill(null)}))}function editPlayer(i){let p=D().p[i],n=prompt('Nome',p.n);if(n===null||!n.trim())return;let t=prompt('Time: A = Azul, V = Vermelho',p.t==='🔵'?'A':'V');if(!t||!['A','V'].includes(t.toUpperCase()))return;let a=prompt('Situação: 1 ativo, 0 inativo',p.a?'1':'0');if(!['0','1'].includes(a))return;change(()=>Object.assign(p,{n,t:t.toUpperCase()==='A'?'🔵':'🔴',a:a==='1'}))}function paySelect(i,v){if(creditMonth(D().p[i],Y(),month)&&!(typeof D().p[i].m[month]==='number'&&v===''))return alert('Esta mensalidade usa o crédito do chope.');change(()=>D().p[i].m[month]=v===''?null:v==='Isento'||v==='Parou'?v:Number(v))}function pay(i){let p=D().p[i],v=prompt('Valor recebido, Isento, Parou ou vazio para limpar',p.m[month]??(p.v||'Isento'));if(v===null)return;let x=v.trim();if(x&&!['Isento','Parou'].includes(x)&&(!Number.isFinite(+x.replace(',','.'))||+x.replace(',','.')<0))return alert('Valor inválido');change(()=>p.m[month]=!x?null:['Isento','Parou'].includes(x)?x:+x.replace(',','.'))}function gameForm(i){let g=D().g[i]||[Y()+'-01-01',null,null];$('gameForm').innerHTML='<p>Data do jogo</p><input id="gd" type="date" value="'+esc(g[0])+'" min="'+Y()+'-01-01" max="'+Y()+'-12-31"><p>🔴 Vermelho / 🔵 Azul</p><input id="gr" type="number" min="0" placeholder="Vermelho" value="'+esc(g[1]??'')+'"><input id="gb" type="number" min="0" placeholder="Azul" value="'+esc(g[2]??'')+'"><button onclick="saveGame('+i+')">Salvar jogo</button>'; $('gameForm').scrollIntoView({block:'center'})}function saveGame(i){let date=$('gd').value,r=$('gr').value,b=$('gb').value;if(!date.startsWith(Y()+'-')||(r==='')!==(b==='')||[r,b].some(x=>x!==''&&(!Number.isInteger(+x)||+x<0)))return alert('Confira a data e os dois placares');change(()=>{let prior=D().g[i],a=[date,r===''?null:+r,b===''?null:+b];if(playedGame(a)){a[3]=prior&&playedGame(prior)?(prior[3]??100):fieldRate(D());a[4]=prior?.[4]??null}if(i<0)D().g.push(a);else D().g[i]=a;D().g.sort((a,b)=>a[0].localeCompare(b[0]))})}function game(i){let g=D().g[i]||[Y()+'-01-01',null,null],date=prompt('Data AAAA-MM-DD',g[0]);if(!date||!date.startsWith(Y()+'-')||!/^\d{4}-\d{2}-\d{2}$/.test(date))return;let r=prompt('Gols Vermelho (vazio = futuro)',g[1]??''),b=prompt('Gols Azul (vazio = futuro)',g[2]??'');if(r===null||b===null||[r,b].some(x=>x!==''&&(!Number.isInteger(+x)||+x<0)))return;change(()=>{let a=[date,r===''?null:+r,b===''?null:+b];if(i<0)D().g.push(a);else D().g[i]=a;D().g.sort((a,b)=>a[0].localeCompare(b[0]))})}function extraItems(){let d=D();d.extras??={};if(!d.extras[month])d.extras[month]=d.f.Extra[month]?[{description:'Despesa anterior (sem descrição)',value:d.f.Extra[month]}]:[];return d.extras[month]}function syncExtras(){D().f.Extra[month]=extraItems().reduce((s,x)=>s+x.value,0)}function extraForm(i){let a=extraItems(),x=a[i]||{description:'',value:''};let n=prompt('Descrição da despesa',x.description);if(n===null||!n.trim())return;let v=prompt('Valor da despesa (R$)',x.value);if(v===null||!v.trim())return;let value=Number(v.replace(',','.'));if(!Number.isFinite(value)||value<=0)return alert('Valor inválido');change(()=>{let item={description:n.trim(),value};if(i<0)a.push(item);else a[i]=item;syncExtras()})}function deleteExtra(i){if(confirm('Excluir esta despesa extra?'))change(()=>{extraItems().splice(i,1);syncExtras()})}function finance(i){let k=Object.keys(D().f)[i];if(k==='Extra'){extraForm(-1);return}let v=prompt(k,D().f[k][month]??0);if(v===null||!Number.isFinite(+v.replace(',','.'))||+v.replace(',','.')<0)return;change(()=>D().f[k][month]=+v.replace(',','.'))}function deleteFine(i){if(confirm('Excluir esta multa? O financeiro será atualizado automaticamente.'))change(()=>D().fine.splice(i,1))}function fine(){let players=D().p.map((p,i)=>[p,i]).filter(([p])=>p.a).sort((a,b)=>a[0].n.localeCompare(b[0].n,'pt-BR'));$('fineForm').innerHTML='<p>Jogador</p><select id="finePlayer"><option value="">Selecione</option>'+players.map(([p,i])=>'<option value="'+i+'">'+esc(p.t+' '+p.n)+'</option>').join('')+'</select><p>Motivo</p><select id="fineReason" onchange="document.getElementById(\'fineOther\').hidden=this.value!==\'Outro\'"><option value="">Selecione o motivo</option><option>Sem substituto</option><option>Não foi jogar</option><option>Não confirmou até terça-feira às 13h</option><option>Mensalidade paga após dia 15</option><option>Outro</option></select><input id="fineOther" hidden placeholder="Descreva o motivo"><p>Valor (R$)</p><input id="fineValue" type="number" min="0.01" step="0.01" value="10"><button onclick="saveFine()">Cadastrar multa</button><button onclick="render()">Cancelar</button>'}function saveFine(){let i=$('finePlayer').value,reason=$('fineReason').value==='Outro'?$('fineOther').value.trim():$('fineReason').value.trim(),v=Number($('fineValue').value);if(i===''||!D().p[Number(i)]?.a||!reason||!Number.isFinite(v)||v<=0)return alert('Selecione o jogador, motivo e valor válido');if(reason==='Mensalidade paga após dia 15'&&creditMonth(D().p[Number(i)],Y(),month))return alert('Esta mensalidade é compensada e não recebe multa por atraso. Confira o mês em Mensalidades.');change(()=>D().fine.push({n:D().p[Number(i)].n,reason,v,paid:false}))}function slot(n){let s=D().s[day]??={};return s[n]??={}}function presence(i,v){let n=D().p[i].n,sub=v==='❎'?prompt('Nome do substituto')||'':'';change(()=>Object.assign(slot(n),{status:v,sub}))}function bbq(i,v){change(()=>slot(D().p[i].n).bbq=v)}function guest(){let n=prompt('Nome do convidado');if(!n)return;let t=confirm('Azul? OK = Azul; Cancelar = Vermelho')?'🔵':'🔴';change(()=>{let s=D().s[day]??={};(s.guests??=[]).push({n,t})})}function wa(){let s=D().s[day]||{},lines=['Legenda:','⚠️=Ainda não respondeu','✅=Confirmado','❎=Não vai e arrumou substituto','❌=Não vai','🍖=Churrasco','','Lista de Jogadores:'];for(let t of ['🔵','🔴']){D().p.filter(p=>p.a&&p.t===t).sort((a,b)=>a.n.localeCompare(b.n)).forEach((p,i)=>{let a=s[p.n]||{};lines.push(`${String(i+1).padStart(2,'0')}|${t}|${p.n}|${a.status||'⚠️'}${a.bbq?'🍖':''}${a.sub?' ('+a.sub+')':''}`)});lines.push('')}lines.push('Convidados:');(s.guests||[]).forEach(g=>lines.push(`00|${g.t}|${g.n}|⚠️`));return lines.join('\n')}async function copyWA(){let a=$('wa');a.select();try{await navigator.clipboard.writeText(a.value);alert('Lista copiada')}catch(e){alert('Selecione e copie o texto manualmente')}}$('year').addEventListener('change',()=>{day=$('year').value+'-01-01';month=$('year').value==='2026'?11:0;render()});
+function grillSeed() { return []; }
+
+function grillRows() {
+  return Array.isArray(D().assadores) ? D().assadores : grillSeed(Y());
+}
+
+function grillSaveRows(rows) {
+  D().assadores = rows;
+}
+
+function renderGrill() {
+  if (D().assadores === undefined && canEdit()) {
+    grillSaveRows(grillSeed(Y()));
+    save();
+  }
+  const rows = grillRows();
+  return '<div class="card"><h2>Assadores ' + Y() +
+    '</h2><p>Uma dupla na segunda terça-feira de cada mês.</p>' +
+    '<button onclick="grillForm(-1)">+ Dupla</button><div id="grillForm"></div></div>' +
+    (rows.length ? rows.map((row, index) => {
+      const parts = String(row.date || '').split('-');
+      const date = parts.length === 3 ? parts[2] + '/' + parts[1] : row.date;
+      return '<div class="card grill-row"><div class="grill-date"><strong>' +
+        esc(months[Number(parts[1]) - 1] || '') + '</strong><small>' + esc(date) + '</small></div>' +
+        '<div class="grill-players"><div>🔵 ' + esc(row.blue || 'A definir') +
+        '</div><div>🔴 ' + esc(row.red || 'A definir') + '</div></div>' +
+        '<div class="grill-actions"><label><input type="checkbox" ' + (row.done ? 'checked ' : '') +
+        'onchange="grillDone(' + index + ',this.checked)"> ✅ Já assaram</label>' +
+        '<div><button onclick="grillForm(' + index + ')">Editar</button> ' +
+        '<button onclick="grillDelete(' + index + ')">Excluir</button></div></div></div>';
+    }).join('') : '<div class="card">Nenhuma dupla cadastrada neste exercício.</div>');
+}
+
+function grillOptions(team, selected) {
+  const names = D().p.filter(player => player.a && player.t === team).map(player => player.n);
+  if (selected && !names.includes(selected)) names.push(selected);
+  return '<option value="">A definir</option>' + [...new Set(names)]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map(name => '<option value="' + esc(name) + '" ' + (name === selected ? 'selected' : '') +
+      '>' + esc(name) + '</option>').join('');
+}
+
+function grillForm(index) {
+  if (!canEdit()) return;
+  const row = grillRows()[index] || { date: Y() + '-01-01', blue: '', red: '', done: false };
+  $('grillForm').innerHTML = '<form class="grill-form" onsubmit="grillSubmit(event,' + index + ')">' +
+    '<label>Data<input id="grillDate" type="date" required min="' + Y() + '-01-01" max="' +
+    Y() + '-12-31" value="' + esc(row.date) + '"></label>' +
+    '<label>🔵 Azul<select id="grillBlue">' + grillOptions('🔵', row.blue) + '</select></label>' +
+    '<label>🔴 Vermelho<select id="grillRed">' + grillOptions('🔴', row.red) + '</select></label>' +
+    '<div><button type="submit">Salvar dupla</button> <button type="button" onclick="render()">Cancelar</button></div></form>';
+  $('grillForm').scrollIntoView({ block: 'center' });
+}
+
+function grillSubmit(event, index) {
+  event.preventDefault();
+  if (!canEdit()) return;
+  const date = $('grillDate').value;
+  const parsed = new Date(date + 'T12:00:00Z');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !date.startsWith(Y() + '-') ||
+      !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    return alert('Informe uma data válida no exercício selecionado.');
+  }
+  const rows = grillRows();
+  if (rows.some((row, rowIndex) => rowIndex !== index && row.date === date)) {
+    return alert('Já existe uma dupla nesta data. Edite o registro existente.');
+  }
+  const blue = $('grillBlue').value;
+  const red = $('grillRed').value;
+  const previous = rows[index];
+  const changed = previous && (previous.date !== date || previous.blue !== blue || previous.red !== red);
+  if (changed && previous.done && !confirm('A dupla estava marcada como concluída. Salvar a alteração e voltar para pendente?')) return;
+  const record = { date, blue, red, done: changed ? false : !!previous?.done };
+  change(() => {
+    const updated = rows.map(row => ({ ...row }));
+    if (index < 0) updated.push(record);
+    else updated[index] = record;
+    updated.sort((a, b) => a.date.localeCompare(b.date));
+    grillSaveRows(updated);
+  });
+}
+
+function grillDone(index, done) {
+  const rows = grillRows();
+  if (!rows[index]) return;
+  if (done && (!rows[index].blue || !rows[index].red)) {
+    alert('Defina os dois assadores antes de marcar como concluído.');
+    render();
+    return;
+  }
+  change(() => grillSaveRows(rows.map((row, rowIndex) => rowIndex === index ? { ...row, done } : { ...row })));
+}
+
+function grillDelete(index) {
+  if (!canEdit()) return;
+  if (confirm('Excluir esta dupla da escala?')) {
+    change(() => grillSaveRows(grillRows().filter((row, rowIndex) => rowIndex !== index)));
+  }
+}
+</script><script>
+'use strict';
+
+const authUrl = 'https://ep-twilight-glitter-bdsmbndl.neonauth.c-8.us-east-2.aws.neon.tech/neondb/auth';
+const dataUrl = 'https://ep-twilight-glitter-bdsmbndl.apirest.c-8.us-east-2.aws.neon.tech/neondb';
+let neonClient;
+function getNeonClient() {
+  neonClient ??= import('https://esm.sh/@neon/neon-js@0.10.2')
+    .then(({ createClient }) => createClient({ auth: { url: authUrl }, dataApi: { url: dataUrl + '/rest/v1' } }))
+    .catch(error => {
+      neonClient = null;
+      throw error;
+    });
+  return neonClient;
+}
+const privateConfigKey = 'app-futebol-neon-config-v1';
+let privateConfig;
+const legacyKey = 'app-futebol-neon-local-v1';
+const sessionKey = 'app-futebol-neon-session-v1';
+const cachePrefix = 'app-futebol-neon-cache-v1:';
+const cashCorrection = 29;
+const creditAmount = 500;
+const installment = 50;
+const clone = value => JSON.parse(JSON.stringify(value));
+const read = key => {
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch { return null; }
+};
+const write = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const plain = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const validDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const finite = x => typeof x === 'number' && Number.isFinite(x);
+const monthly = x => Array.isArray(x) && x.length === 12;
+const sameData = (a, b) => {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && sameData(a[key], b[key]));
+};
+
+function validate(data) {
+  for (const year of ['2026', '2027']) {
+    const d = data?.[year];
+    if (!plain(d) || !plain(d.f) || !plain(d.s) ||
+        !Array.isArray(d.p) || !d.p.every(p => plain(p) && typeof p.n === 'string' &&
+          ['🔴', '🔵'].includes(p.t) && monthly(p.m) && p.m.every(x => x === null || finite(x) || typeof x === 'string')) ||
+        !Array.isArray(d.g) || !d.g.every(g => Array.isArray(g) && validDate(g[0]) &&
+          g[0].startsWith(year + '-') && [g[1], g[2], g[3]].every(x => x == null || finite(x)) &&
+          (g[4] == null || validDate(g[4]))) ||
+        !['Horário (Campo)', 'Extra', 'Churrasco'].every(k => monthly(d.f[k])) ||
+        !Object.values(d.f).every(x => monthly(x) && x.every(v => v === null || finite(v))) ||
+        !Array.isArray(d.fine) || !d.fine.every(x => plain(x) && finite(x.v)) ||
+        (d.cashAdjustment != null && !finite(d.cashAdjustment)) ||
+        (d.rate != null && !finite(d.rate)) ||
+        (d.extras != null && (!plain(d.extras) || !Object.values(d.extras).every(list =>
+          Array.isArray(list) && list.every(x => plain(x) && finite(x.value)))))) {
+      throw Error('O backup não tem o formato esperado para 2026 e 2027.');
+    }
+  }
+  return data;
+}
+
+function normalize(data) {
+  validate(data);
+  const config = data._appConfig || privateConfig;
+  if (!config?.calculationBaseline) throw Error('Configuração privada indisponível. Conecte-se à internet e tente novamente.');
+  data._appConfig = config;
+  privateConfig = config;
+  initial = config.calculationBaseline;
+  try { write(privateConfigKey, config); } catch {}
+  db = data;
+  for (const year of ['2026', '2027']) {
+    const d = data[year];
+    if (!d.cashV2) {
+      for (const g of d.g) {
+        if (year === '2026' && playedGame(g) && g[0] < '2026-11-01' && !g[4]) {
+          g[3] ??= 100;
+          g[4] = g[0];
+        }
+      }
+      d.cashV2 = true;
+      if (year === '2026') d.cashAdjustment = 110 - totals(d)[4] + (d.cashAdjustment || 0);
+    }
+    d.f['Lenha/Assador'] ??= Array(12).fill(null);
+    const aliases = config.creditAliases?.[year] || [];
+    if (!d.p.some(p => p.creditId === 'chope-2026')) {
+      const player = aliases.map(name => d.p.find(p => p.t === '🔴' && p.n.trim().toLowerCase() === name)).find(Boolean);
+      if (player) player.creditId = 'chope-2026';
+    }
+  }
+  const current = data['2026'];
+  if (!current.cash139Correction) {
+    current.cashAdjustment = Math.round(((current.cashAdjustment || 0) + cashCorrection) * 100) / 100;
+    current.cash139Correction = true;
+  }
+  if (!finite(current.closingDraft2026?.amount)) current.closingDraft2026 = { description: 'Chope do encerramento', amount: creditAmount, method: 'Compensação de mensalidades' };
+  const next = data['2027'];
+  if (!next.calendarSeeded) {
+    for (const game of initial['2027'].g) {
+      if (!next.g.some(g => g[0] === game[0])) next.g.push([...game]);
+    }
+    next.g.sort((a, b) => a[0].localeCompare(b[0]));
+    next.calendarSeeded = true;
+  }
+  return data;
+}
+
+function creditMonth(player, year, index) {
+  return player.creditId === 'chope-2026' &&
+    ((year === '2026' && index === 11) || (year === '2027' && index < 9));
+}
+
+function currentMonth() {
+  const parts = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit'
+  }).formatToParts();
+  return parts.find(p => p.type === 'year').value + '-' + parts.find(p => p.type === 'month').value;
+}
+
+function creditDue(year, index) {
+  return year + '-' + String(index + 1).padStart(2, '0') <= currentMonth();
+}
+
+function cashRecorded(player, index) {
+  return finite(player.m[index]) && player.m[index] > 0;
+}
+
+function creditLabel(player, year, index) {
+  if (!creditMonth(player, year, index)) return '';
+  if (cashRecorded(player, index)) return money(player.m[index]) + ' recebido · conferir compensação';
+  return creditDue(year, index) ? 'Quitada por crédito · ' + money(installment) : 'Compensação programada · ' + money(installment);
+}
+
+function remainingCredit() {
+  let used = 0;
+  for (const year of ['2026', '2027']) {
+    const player = db[year].p.find(p => p.creditId === 'chope-2026');
+    if (!player) continue;
+    for (let i = 0; i < 12; i++) {
+      if (creditMonth(player, year, i) && creditDue(year, i) && !cashRecorded(player, i)) used += installment;
+    }
+  }
+  return creditAmount - used;
+}
+
+function creditSummary() {
+  return '<p>' + esc(db._appConfig?.creditDisplayName || '') + ' · Crédito de ' + money(creditAmount) +
+    ' · Saldo restante ' + money(remainingCredit()) +
+    ' · Compensação até setembro de 2027. Cobrança normal a partir de outubro de 2027.</p>';
+}
+
+function closingSummary(d) {
+  const bbq = d.f.Churrasco[11] || 0;
+  const chope = d.closingDraft2026.amount;
+  return '<p>Encerramento: ' + money(bbq + chope) + ' · Churrasco ' + money(bbq) +
+    ' · Chope ' + money(chope) + ' a compensar nas mensalidades de ' + esc(db._appConfig?.creditDisplayName || '') + '.</p>';
+}
+
+let session = read(sessionKey);
+let account = session?.user?.id || null;
+let cache = account ? read(cachePrefix + account) : null;
+let mode = account ? 'loading' : 'local';
+let currentStatus = '';
+let timer;
+let busy = false;
+let conflicting = false;
+let lastCacheWrite = cache;
+const recoveryKey = () => cachePrefix + account + ':recuperacao:' + Date.now() + ':' + Math.random().toString(36).slice(2);
+
+function status(message) {
+  currentStatus = message;
+  $('saveStatus').textContent = message;
+}
+
+function persist() {
+  try {
+    if (account) {
+      const key = cachePrefix + account;
+      const existing = read(key);
+      if (existing?.dirty && !sameData(existing, lastCacheWrite) && !sameData(existing.payload, cache.payload)) {
+        write(recoveryKey(), existing.payload);
+      }
+      write(key, cache);
+      lastCacheWrite = clone(cache);
+    }
+    else write(legacyKey, db);
+    return true;
+  } catch {
+    status('Armazenamento indisponível · exporte um backup');
+    return false;
+  }
+}
+
+function canEdit() {
+  if (!account || (mode === 'ready' && !conflicting)) return true;
+  alert('Abra Configurações para concluir a migração ou resolver a sincronização.');
+  return false;
+}
+
+function save() {
+  if (!account) {
+    if (persist()) status('Salvo neste aparelho');
+    return;
+  }
+  cache.payload = db;
+  cache.dirty = true;
+  if (persist()) status(navigator.onLine ? 'Alterações pendentes' : 'Offline · alterações salvas neste aparelho');
+  clearTimeout(timer);
+  timer = setTimeout(sync, 450);
+}
+
+async function readCloud(columns) {
+  const client = await getNeonClient();
+  const { data, error, status } = await client.from('futebol_state').select(columns);
+  if (error) throw Object.assign(Error(error.message), { httpStatus: status });
+  return data;
+}
+
+async function saveCloud(expectedRevision, snapshot) {
+  const client = await getNeonClient();
+  const { data, error, status } = await client.rpc('futebol_save_state', {
+    expected_revision: expectedRevision, snapshot
+  });
+  if (error) throw Object.assign(Error(error.message), { httpStatus: status });
+  return data;
+}
+
+function openLegacy(fallback = null) {
+  const previous = read(legacyKey);
+  try {
+    return previous || fallback ? normalize(clone(previous || fallback)) : null;
+  } catch {
+    status('Dados locais inválidos · preserve o arquivo de backup original');
+    return fallback ? normalize(clone(fallback)) : null;
+  }
+}
+
+function showRemote(remote) {
+  const received = validate(remote.payload);
+  cache = { revision: remote.revision, payload: received, dirty: false };
+  db = normalize(clone(received));
+  mode = 'ready';
+  const normalized = !sameData(db, received);
+  cache.payload = db;
+  cache.dirty = normalized;
+  if (persist()) status(normalized ? 'Atualização local pendente' : 'Sincronizado');
+  render();
+}
+
+async function sync() {
+  if (!account || busy || conflicting) return;
+  if (!navigator.onLine) {
+    status(cache?.dirty ? 'Offline · alterações pendentes' : 'Offline');
+    return;
+  }
+  busy = true;
+  try {
+    const rows = await readCloud('revision,payload');
+    if (rows.length !== 1) {
+      mode = 'unauthorized';
+      db = null;
+      $('nav').innerHTML = '';
+      status('Conta sem acesso ao Futebol de Terça');
+      render();
+      return;
+    }
+    const remote = rows[0];
+    if (remote.payload?._appConfig) {
+      privateConfig = remote.payload._appConfig;
+      try { write(privateConfigKey, privateConfig); } catch {}
+    }
+    if (cache && !db && privateConfig) {
+      db = normalize(clone(cache.payload));
+      cache.payload = db;
+      mode = 'ready';
+    }
+    if (cache?.dirty && remote.revision !== cache.revision) {
+      if (sameData(remote.payload, clone(cache.payload))) {
+        showRemote(remote);
+      } else {
+        conflicting = true;
+        status('Conflito · abra Configurações');
+        if (tab === 'Configurações') render();
+      }
+      return;
+    }
+    if (cache?.dirty) {
+      const snapshot = clone(cache.payload);
+      if (!snapshot._appConfig && privateConfig) snapshot._appConfig = privateConfig;
+      const revision = await saveCloud(cache.revision, snapshot);
+      if (revision === null) {
+        conflicting = true;
+        status('Conflito · abra Configurações');
+        if (tab === 'Configurações') render();
+        return;
+      }
+      cache.revision = revision;
+      cache.dirty = !sameData(clone(cache.payload), snapshot);
+      mode = 'ready';
+      if (persist()) status(cache.dirty ? 'Alterações pendentes' : 'Sincronizado');
+      if (tab === 'Configurações') render();
+    } else if (remote.revision === 0) {
+      if (mode !== 'migration') {
+        mode = 'migration';
+        const seed = (await readCloud('legacy_seed'))[0]?.legacy_seed;
+        db = openLegacy(seed);
+        tab = 'Configurações';
+        status('Aguardando migração');
+        render();
+      }
+    } else if (cache?.revision !== remote.revision || mode !== 'ready') {
+      if (mode !== 'ready' || (!document.querySelector('#gameForm:not(:empty), #fineForm:not(:empty), #grillForm:not(:empty)') &&
+          !document.activeElement?.matches('input, select, textarea'))) showRemote(remote);
+    } else {
+      status('Sincronizado');
+    }
+  } catch (error) {
+    status([400, 401, 403].includes(error.httpStatus)
+      ? 'Sessão ou acesso indisponível · entre novamente'
+      : 'Sincronização indisponível · tentando novamente');
+  } finally {
+    busy = false;
+  }
+}
+
+function syncPanel() {
+  const title = '<div class="card"><h2>Conta e sincronização</h2>';
+  if (!account) return title +
+    '<form onsubmit="login(event)"><label>E-mail <input name="email" type="email" autocomplete="username" required></label> ' +
+    '<label>Código <input name="otp" inputmode="numeric" autocomplete="one-time-code"></label> ' +
+    '<button type="submit">Enviar código ou entrar</button></form><p>Entre para sincronizar seus dados entre aparelhos.</p></div>';
+  let actions = '<button onclick="sync()">Sincronizar agora</button>';
+  if (mode === 'migration') actions =
+    '<p>A primeira migração deve ser feita pelo ícone já instalado no iPhone. Confira os registros e exporte um backup antes de enviar. Se precisar, restaure aqui o arquivo exportado no iPhone.</p>' +
+    '<button onclick="migrate()">Migrar dados deste aparelho</button>';
+  if (conflicting) actions =
+    '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
+    '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
+  return title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
+    ' <button onclick="leave()">Sair</button>' + recoveryLinks() + '</div>';
+}
+
+async function login(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  const fields = new FormData(form);
+  button.disabled = true;
+  try {
+    const client = await getNeonClient();
+    const email = String(fields.get('email')).trim();
+    const otp = String(fields.get('otp')).trim();
+    if (!otp) {
+      await client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
+      status('Confira seu e-mail e informe o código recebido.');
+      form.elements.otp.focus();
+      return;
+    }
+    const { data: result } = await client.auth.signIn.emailOtp({ email, otp });
+    if (!result?.user?.id) throw Error('Login indisponível');
+    const data = { user: { id: result.user.id, email: result.user.email } };
+    write(sessionKey, data);
+    form.reset();
+    session = data;
+    account = data.user.id;
+    cache = read(cachePrefix + account);
+    lastCacheWrite = cache;
+    mode = cache ? 'ready' : 'loading';
+    db = cache ? normalize(clone(cache.payload)) : null;
+    if (!db) $('nav').innerHTML = '';
+    status('Conectando');
+    render();
+    await sync();
+  } catch {
+    status('Não foi possível entrar · confira e-mail, código e conexão');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function leave() {
+  if (busy) return alert('Aguarde a sincronização terminar.');
+  if (cache?.dirty && !confirm('Há alterações pendentes. Elas ficarão neste aparelho até você entrar novamente. Sair?')) return;
+  clearTimeout(timer);
+  if (navigator.onLine) {
+    busy = true;
+    try { await (await getNeonClient()).auth.signOut(); }
+    catch { /* The stored session can still be removed if the server is unavailable. */ }
+    finally { busy = false; }
+  }
+  localStorage.removeItem(sessionKey);
+  session = account = cache = null;
+  conflicting = false;
+  lastCacheWrite = null;
+  mode = 'local';
+  db = openLegacy();
+  status('Modo local');
+  render();
+}
+
+function migrate() {
+  if (mode !== 'migration' || !db || busy || !navigator.onLine) return;
+  if (!confirm('Confirma o envio da versão exibida? No primeiro envio, escolha o iPhone com os registros mais recentes.')) return;
+  try {
+    write(cachePrefix + account + ':pre-migracao', read(legacyKey) || clone(db));
+    cache = { revision: 0, payload: db, dirty: true };
+    if (!persist()) return;
+    return sync();
+  } catch {
+    status('Falha ao guardar backup · migração interrompida');
+  }
+}
+
+async function recoverCloud() {
+  if (!conflicting || busy || !confirm('Guardar a versão local para recuperação e abrir a versão da nuvem?')) return;
+  busy = true;
+  try {
+    write(cachePrefix + account + ':conflito:' + Date.now(), cache.payload);
+    const rows = await readCloud('revision,payload');
+    showRemote(rows[0]);
+    conflicting = false;
+    render();
+  } catch {
+    status('Falha ao recuperar · versão local preservada');
+  } finally {
+    busy = false;
+  }
+}
+
+function recoveryLinks() {
+  const prefix = cachePrefix + account + ':';
+  const keys = Object.keys(localStorage).filter(key => key.startsWith(prefix)).sort();
+  if (!keys.length) return '';
+  return '<details><summary>Cópias de recuperação neste aparelho</summary>' + keys.map((key, index) =>
+    '<p><button onclick="downloadRecovery(' + index + ')">Baixar cópia ' + (index + 1) + ' · ' + esc(key.slice(prefix.length).split(':')[0]) + '</button></p>').join('') + '</details>';
+}
+
+function downloadRecovery(index) {
+  const keys = Object.keys(localStorage).filter(key => key.startsWith(cachePrefix + account + ':')).sort();
+  const payload = read(keys[index]);
+  if (payload) download(payload, 'futebol-recuperacao-' + (index + 1) + '.json');
+}
+
+function backup() { download(db, 'futebol-backup.json'); }
+
+function download(data, filename) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+async function restore(el) {
+  if (!el.files[0]) return;
+  try {
+    const data = validate(JSON.parse(await el.files[0].text()));
+    if (mode !== 'migration' && !canEdit()) return;
+    if (!confirm('Substituir a versão exibida pelo arquivo? Exporte primeiro a versão atual se precisar recuperá-la.')) return;
+    if (account && mode !== 'migration') {
+      write(cachePrefix + account + ':pre-restauracao:' + Date.now(), clone(db));
+    } else {
+      write(legacyKey + ':pre-restauracao:' + Date.now(), read(legacyKey) || clone(db));
+    }
+    normalize(data);
+    if (mode !== 'migration') save();
+    render();
+  } catch {
+    alert('Arquivo inválido ou armazenamento indisponível. Os dados anteriores foram preservados.');
+  } finally {
+    el.value = '';
+  }
+}
+
+
+async function startApp() {
+  privateConfig = read(privateConfigKey);
+  if (account) {
+    if (cache?.payload?._appConfig) privateConfig = cache.payload._appConfig;
+    if (cache && privateConfig) {
+      const original = clone(cache.payload);
+      db = normalize(clone(cache.payload));
+      cache.payload = db;
+      cache.dirty = cache.dirty || !sameData(original, db);
+      mode = 'ready';
+      persist();
+    } else tab = 'Configurações';
+    status('Conectando');
+  } else {
+    db = privateConfig ? openLegacy() : null;
+    if (!currentStatus) status('Modo local');
+  }
+  render();
+  await sync();
+}
+startApp();
+window.addEventListener('online', sync);
+window.addEventListener('storage', event => {
+  if (account && event.key === cachePrefix + account && !cache?.dirty) sync();
+});
+window.addEventListener('offline', () => status(cache?.dirty ? 'Offline · alterações pendentes' : 'Offline'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+setInterval(() => { if (!document.hidden) sync(); }, 15000);
+
+</script></body></html>
