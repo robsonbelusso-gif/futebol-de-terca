@@ -1,12 +1,22 @@
 'use strict';
 
-const apiOrigin = 'https://klouypkbsimchptuzyof.supabase.co';
-const apiKey = 'sb_publishable_KB-4PDdwe9m3CcNeDHKizg_dYP-4Pro';
-const privateConfigKey = 'futebol-private-config-v1';
+const authUrl = 'https://ep-twilight-glitter-bdsmbndl.neonauth.c-8.us-east-2.aws.neon.tech/neondb/auth';
+const dataUrl = 'https://ep-twilight-glitter-bdsmbndl.apirest.c-8.us-east-2.aws.neon.tech/neondb';
+let neonClient;
+function getNeonClient() {
+  neonClient ??= import('https://esm.sh/@neon/neon-js@0.10.2/supabase')
+    .then(({ createClient }) => createClient({ authUrl, dataApiUrl: dataUrl + '/rest/v1' }))
+    .catch(error => {
+      neonClient = null;
+      throw error;
+    });
+  return neonClient;
+}
+const privateConfigKey = 'app-futebol-neon-config-v1';
 let privateConfig;
-const legacyKey = 'futebol-terca-v1';
-const sessionKey = 'futebol-auth-v1';
-const cachePrefix = 'futebol-cloud-v1:';
+const legacyKey = 'app-futebol-neon-local-v1';
+const sessionKey = 'app-futebol-neon-session-v1';
+const cachePrefix = 'app-futebol-neon-cache-v1:';
 const cashCorrection = 29;
 const creditAmount = 500;
 const installment = 50;
@@ -152,7 +162,6 @@ let mode = account ? 'loading' : 'local';
 let currentStatus = '';
 let timer;
 let busy = false;
-let refresh;
 let conflicting = false;
 let lastCacheWrite = cache;
 const recoveryKey = () => cachePrefix + account + ':recuperacao:' + Date.now() + ':' + Math.random().toString(36).slice(2);
@@ -200,9 +209,9 @@ function save() {
 }
 
 async function request(path, options = {}) {
-  const headers = { apikey: apiKey, 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json' };
   if (options.token) headers.Authorization = 'Bearer ' + options.token;
-  const response = await fetch(apiOrigin + path, {
+  const response = await fetch(dataUrl + path, {
     method: options.body ? 'POST' : 'GET',
     headers,
     body: options.body ? JSON.stringify(options.body) : undefined,
@@ -214,16 +223,13 @@ async function request(path, options = {}) {
 }
 
 async function token() {
-  if (session.expires_at > Date.now() / 1000 + 60) return session.access_token;
-  refresh ??= request('/auth/v1/token?grant_type=refresh_token', {
-    body: { refresh_token: session.refresh_token }
-  }).then(data => {
-    if (data.user?.id !== account) throw Error('Conta divergente');
-    session = data;
-    try { write(sessionKey, session); } catch {}
-    return session.access_token;
-  }).finally(() => { refresh = null; });
-  return refresh;
+  const client = await getNeonClient();
+  const { data, error } = await client.auth.getSession();
+  const active = data?.session;
+  if (error || !active?.access_token || active.user?.id !== account) {
+    throw Object.assign(Error('Sessão indisponível'), { httpStatus: 401 });
+  }
+  return active.access_token;
 }
 
 function openLegacy(fallback = null) {
@@ -351,9 +357,13 @@ async function login(event) {
   const fields = new FormData(form);
   button.disabled = true;
   try {
-    const data = await request('/auth/v1/token?grant_type=password', {
-      body: { email: String(fields.get('email')).trim(), password: String(fields.get('password')) }
+    const client = await getNeonClient();
+    const { data: result, error } = await client.auth.signInWithPassword({
+      email: String(fields.get('email')).trim(),
+      password: String(fields.get('password'))
     });
+    if (error || !result?.user?.id) throw Error('Login indisponível');
+    const data = { user: { id: result.user.id, email: result.user.email } };
     write(sessionKey, data);
     form.reset();
     session = data;
@@ -379,7 +389,7 @@ async function leave() {
   clearTimeout(timer);
   if (navigator.onLine) {
     busy = true;
-    try { await request('/auth/v1/logout?scope=local', { token: await token(), body: {} }); }
+    try { await (await getNeonClient()).auth.signOut(); }
     catch { /* The stored session can still be removed if the server is unavailable. */ }
     finally { busy = false; }
   }
@@ -497,6 +507,3 @@ window.addEventListener('storage', event => {
 window.addEventListener('offline', () => status(cache?.dirty ? 'Offline · alterações pendentes' : 'Offline'));
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 setInterval(() => { if (!document.hidden) sync(); }, 15000);
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('./futebol-worker.js').catch(() => {});
-}
