@@ -352,9 +352,14 @@ async function createGroup(event) {
 function syncPanel() {
   const title = '<div class="card"><h2>Conta e sincronização</h2>';
   if (!account) return title +
-    '<form onsubmit="login(event)"><label>E-mail <input name="email" type="email" autocomplete="username" required></label> ' +
-    '<label>Código <input name="otp" inputmode="numeric" autocomplete="one-time-code"></label> ' +
-    '<button type="submit">Enviar código ou entrar</button></form><p>Entre para sincronizar seus dados entre aparelhos.</p></div>';
+    '<form class="auth-form" onsubmit="login(event)"><label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
+    '<label for="loginPassword">Senha</label><div class="password-field"><input id="loginPassword" name="password" type="password" autocomplete="current-password" required maxlength="128">' +
+    '<button type="button" aria-controls="loginPassword" aria-label="Mostrar senha" aria-pressed="false" onclick="togglePassword(this)">Mostrar</button></div>' +
+    '<button type="submit">Entrar</button></form><p class="auth-links"><a href="./cadastro.html">Criar conta</a><a href="./senha.html?modo=criar">Já uso o app: criar senha</a><a href="./senha.html">Esqueci minha senha</a></p>' +
+    '<details><summary>Entrar com código por e-mail</summary><form class="auth-form" onsubmit="loginWithCode(event)">' +
+    '<label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
+    '<label>Código<input name="otp" inputmode="numeric" autocomplete="one-time-code"></label>' +
+    '<button type="submit">Enviar código ou entrar</button></form></details><p>Entre para sincronizar seus dados entre aparelhos.</p></div>';
   if (groupRegistrationPending) return title +
     '<h3>Crie seu grupo</h3><p>30 dias grátis. Depois, R$ 9,99 por mês por grupo.</p>' +
     '<form onsubmit="createGroup(event)"><label>Nome do grupo <input name="groupName" maxlength="80" required></label> ' +
@@ -368,27 +373,21 @@ function syncPanel() {
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
   return title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
-    recoveryLinks() + '<p>' + supportLink + ' · ' + billingLink + '</p></div>';
+    recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p></div>';
 }
 
-async function login(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = form.querySelector('button');
-  const fields = new FormData(form);
-  button.disabled = true;
-  try {
-    const client = await getNeonClient();
-    const email = String(fields.get('email')).trim();
-    const otp = String(fields.get('otp')).trim();
-    if (!otp) {
-      await client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
-      status('Confira seu e-mail e informe o código recebido.');
-      form.elements.otp.focus();
-      return;
-    }
-    const { data: result } = await client.auth.signIn.emailOtp({ email, otp });
-    if (!result?.user?.id) throw Error('Login indisponível');
+function togglePassword(button) {
+  const input = document.getElementById(button.getAttribute('aria-controls'));
+  if (!input) return;
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  button.textContent = show ? 'Ocultar' : 'Mostrar';
+  button.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+  button.setAttribute('aria-pressed', String(show));
+}
+
+async function finishLogin(result, form) {
+  if (!result?.user?.id) throw Error('Login indisponível');
     const data = { user: { id: result.user.id, email: result.user.email } };
     const previousAccount = read('futebol-auth-v1')?.user;
     if (previousAccount?.email?.toLowerCase() === data.user.email?.toLowerCase()) {
@@ -410,8 +409,55 @@ async function login(event) {
     status('Conectando');
     render();
     await sync();
+}
+
+async function login(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const fields = new FormData(form);
+  button.disabled = true;
+  try {
+    const client = await getNeonClient();
+    const email = String(fields.get('email') || '').trim();
+    const password = String(fields.get('password') || '');
+    const { data, error } = await client.auth.signIn.email({ email, password, rememberMe: true });
+    if (error || !data?.user?.id) {
+      status(error?.code === 'EMAIL_NOT_VERIFIED'
+        ? 'Confirme seu e-mail pelo link recebido antes de entrar.'
+        : 'E-mail ou senha incorretos. Se já usava o app com código, use Já uso o app: criar senha.');
+      return;
+    }
+    await finishLogin(data, form);
   } catch {
-    status('Não foi possível entrar · confira e-mail, código e conexão');
+    status('Não foi possível entrar. Confira sua conexão e tente novamente.');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loginWithCode(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  const fields = new FormData(form);
+  button.disabled = true;
+  try {
+    const client = await getNeonClient();
+    const email = String(fields.get('email') || '').trim();
+    const otp = String(fields.get('otp') || '').trim();
+    if (!otp) {
+      const { error } = await client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
+      if (error) throw error;
+      status('Confira seu e-mail e informe o código recebido.');
+      form.elements.otp.focus();
+      return;
+    }
+    const { data, error } = await client.auth.signIn.emailOtp({ email, otp });
+    if (error || !data?.user?.id) throw Error('Código inválido');
+    await finishLogin(data, form);
+  } catch {
+    status('Não foi possível entrar com o código. Confira o código, o e-mail e a conexão.');
   } finally {
     button.disabled = false;
   }
