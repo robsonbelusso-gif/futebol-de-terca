@@ -4,7 +4,7 @@ const authUrl = 'https://ep-twilight-glitter-bdsmbndl.neonauth.c-8.us-east-2.aws
 const dataUrl = 'https://ep-twilight-glitter-bdsmbndl.apirest.c-8.us-east-2.aws.neon.tech/neondb';
 let neonClient;
 function getNeonClient() {
-  neonClient ??= import('https://esm.sh/@neon/neon-js@0.10.2/supabase')
+  neonClient ??= import('https://esm.sh/@neon/neon-js@0.10.2')
     .then(({ createClient }) => createClient({ auth: { url: authUrl }, dataApi: { url: dataUrl + '/rest/v1' } }))
     .catch(error => {
       neonClient = null;
@@ -208,28 +208,20 @@ function save() {
   timer = setTimeout(sync, 450);
 }
 
-async function request(path, options = {}) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (options.token) headers.Authorization = 'Bearer ' + options.token;
-  const response = await fetch(dataUrl + path, {
-    method: options.body ? 'POST' : 'GET',
-    headers,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-    signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined
-  });
-  const result = response.status === 204 ? null : await response.json();
-  if (!response.ok) throw Object.assign(Error('Falha na solicitação'), { httpStatus: response.status });
-  return result;
+async function readCloud(columns) {
+  const client = await getNeonClient();
+  const { data, error, status } = await client.from('futebol_state').select(columns);
+  if (error) throw Object.assign(Error(error.message), { httpStatus: status });
+  return data;
 }
 
-async function token() {
+async function saveCloud(expectedRevision, snapshot) {
   const client = await getNeonClient();
-  const { data, error } = await client.auth.getSession();
-  const active = data?.session;
-  if (error || !active?.access_token || active.user?.id !== account) {
-    throw Object.assign(Error('Sessão indisponível'), { httpStatus: 401 });
-  }
-  return active.access_token;
+  const { data, error, status } = await client.rpc('futebol_save_state', {
+    expected_revision: expectedRevision, snapshot
+  });
+  if (error) throw Object.assign(Error(error.message), { httpStatus: status });
+  return data;
 }
 
 function openLegacy(fallback = null) {
@@ -262,8 +254,7 @@ async function sync() {
   }
   busy = true;
   try {
-    const access = await token();
-    const rows = await request('/rest/v1/futebol_state?select=revision,payload', { token: access });
+    const rows = await readCloud('revision,payload');
     if (rows.length !== 1) {
       mode = 'unauthorized';
       db = null;
@@ -295,9 +286,7 @@ async function sync() {
     if (cache?.dirty) {
       const snapshot = clone(cache.payload);
       if (!snapshot._appConfig && privateConfig) snapshot._appConfig = privateConfig;
-      const revision = await request('/rest/v1/rpc/futebol_save_state', {
-        token: access, body: { expected_revision: cache.revision, snapshot }
-      });
+      const revision = await saveCloud(cache.revision, snapshot);
       if (revision === null) {
         conflicting = true;
         status('Conflito · abra Configurações');
@@ -312,7 +301,7 @@ async function sync() {
     } else if (remote.revision === 0) {
       if (mode !== 'migration') {
         mode = 'migration';
-        const seed = (await request('/rest/v1/futebol_state?select=legacy_seed', { token: access }))[0]?.legacy_seed;
+        const seed = (await readCloud('legacy_seed'))[0]?.legacy_seed;
         db = openLegacy(seed);
         tab = 'Configurações';
         status('Aguardando migração');
@@ -337,8 +326,8 @@ function syncPanel() {
   const title = '<div class="card"><h2>Conta e sincronização</h2>';
   if (!account) return title +
     '<form onsubmit="login(event)"><label>E-mail <input name="email" type="email" autocomplete="username" required></label> ' +
-    '<label>Senha <input name="password" type="password" autocomplete="current-password" required></label> ' +
-    '<button type="submit">Entrar</button></form><p>Entre para sincronizar seus dados entre aparelhos.</p></div>';
+    '<label>Código <input name="otp" inputmode="numeric" autocomplete="one-time-code"></label> ' +
+    '<button type="submit">Enviar código ou entrar</button></form><p>Entre para sincronizar seus dados entre aparelhos.</p></div>';
   let actions = '<button onclick="sync()">Sincronizar agora</button>';
   if (mode === 'migration') actions =
     '<p>A primeira migração deve ser feita pelo ícone já instalado no iPhone. Confira os registros e exporte um backup antes de enviar. Se precisar, restaure aqui o arquivo exportado no iPhone.</p>' +
@@ -358,11 +347,16 @@ async function login(event) {
   button.disabled = true;
   try {
     const client = await getNeonClient();
-    const { data: result, error } = await client.auth.signInWithPassword({
-      email: String(fields.get('email')).trim(),
-      password: String(fields.get('password'))
-    });
-    if (error || !result?.user?.id) throw Error('Login indisponível');
+    const email = String(fields.get('email')).trim();
+    const otp = String(fields.get('otp')).trim();
+    if (!otp) {
+      await client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
+      status('Confira seu e-mail e informe o código recebido.');
+      form.elements.otp.focus();
+      return;
+    }
+    const { data: result } = await client.auth.signIn.emailOtp({ email, otp });
+    if (!result?.user?.id) throw Error('Login indisponível');
     const data = { user: { id: result.user.id, email: result.user.email } };
     write(sessionKey, data);
     form.reset();
@@ -377,7 +371,7 @@ async function login(event) {
     render();
     await sync();
   } catch {
-    status('Não foi possível entrar · confira e-mail, senha e conexão');
+    status('Não foi possível entrar · confira e-mail, código e conexão');
   } finally {
     button.disabled = false;
   }
@@ -421,7 +415,7 @@ async function recoverCloud() {
   busy = true;
   try {
     write(cachePrefix + account + ':conflito:' + Date.now(), cache.payload);
-    const rows = await request('/rest/v1/futebol_state?select=revision,payload', { token: await token() });
+    const rows = await readCloud('revision,payload');
     showRemote(rows[0]);
     conflicting = false;
     render();
