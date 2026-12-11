@@ -8,7 +8,7 @@ const base = 'https://ep-damp-scene-bdb59b6q.neonauth.c-8.us-east-2.aws.neon.tec
 let number = 0;
 const event = (type = 'send.magic_link', kind = 'forget-password') => ({
   event_id: 'test-event-' + (++number), event_type: type,
-  context: { endpoint_id: 'ep-damp-scene-bdb59b6q' }, user: { email: 'test@example.invalid' },
+  context: { endpoint_id: 'ep-twilight-glitter-bdsmbndl' }, user: { email: 'test@example.invalid' },
   event_data: type === 'send.otp'
     ? { otp_type: kind, otp_code: '123456', expires_at: new Date(now + 600000).toISOString() }
     : { link_type: kind, link_url: base + '/reset-password/test-token?callbackURL=https%3A%2F%2Ffutebol.sodotarp.com.br%2Fsenha.html', expires_at: new Date(now + 3600000).toISOString() }

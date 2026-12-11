@@ -1,7 +1,9 @@
 import { createPublicKey, verify } from 'node:crypto';
 
 const AUTH_BASE = 'https://ep-damp-scene-bdb59b6q.neonauth.c-8.us-east-2.aws.neon.tech/neondb/auth';
-const ENDPOINT = 'ep-damp-scene-bdb59b6q';
+// Neon Auth copied this context identifier from the source branch. The signing
+// keys and allowed links still come exclusively from the active Auth URL above.
+const ENDPOINT = 'ep-twilight-glitter-bdsmbndl';
 const FROM = 'Sodotarp Futebol <futebol@sodotarp.com.br>';
 const htmlEscape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const copy = {
@@ -83,10 +85,21 @@ export function createHandler({ request = fetch, getKey = () => process.env.RESE
         if (!verify(null, Buffer.from(parts[0] + '.' + payload64), await publicKey(kid), Buffer.from(parts[2], 'base64url'))) throw Error('Invalid signature');
         event = JSON.parse(raw);
         if (h.get('neon-better-auth-event-id') !== event.event_id || h.get('neon-better-auth-event-type') !== event.event_type) throw Error('Event mismatch');
-      } catch { return new Response('Unauthorized', { status: 401 }); }
+      } catch (error) {
+        const known = ['Invalid detached signature', 'Invalid algorithm', 'Unknown signing key', 'Invalid signature', 'Event mismatch'];
+        log(JSON.stringify({ event: 'auth_email_rejected', reason: known.includes(error.message) ? error.message : 'verification_failed' }));
+        return new Response('Unauthorized', { status: 401 });
+      }
+      if (event.context?.endpoint_id !== ENDPOINT || !/^[a-zA-Z0-9_-]{1,128}$/.test(event.event_id || '')) {
+        log(JSON.stringify({ event: 'auth_email_scope_check', context_keys: Object.keys(event.context || {}), endpoint_id: typeof event.context?.endpoint_id === 'string' ? event.context.endpoint_id.slice(0,80) : null, event_id_type: typeof event.event_id, event_id_length: typeof event.event_id === 'string' ? event.event_id.length : null }));
+      }
       let email;
       try { email = buildMail(event, now()); }
-      catch { return new Response('Invalid event', { status: 400 }); }
+      catch (error) {
+        const known = ['Invalid event', 'Invalid recipient', 'Unsupported delivery', 'Invalid code', 'Invalid link', 'Expired event'];
+        log(JSON.stringify({ event: 'auth_email_rejected', reason: known.includes(error.message) ? error.message : 'invalid_payload' }));
+        return new Response('Invalid event', { status: 400 });
+      }
       const apiKey = getKey();
       if (!apiKey) return new Response('Delivery not configured', { status: 503 });
       try {
