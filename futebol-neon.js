@@ -51,6 +51,7 @@ function validate(data) {
         !Array.isArray(d.fine) || !d.fine.every(x => plain(x) && finite(x.v)) ||
         (d.cashAdjustment != null && !finite(d.cashAdjustment)) ||
         (d.rate != null && !finite(d.rate)) ||
+        (d.seasonEnded !== undefined && typeof d.seasonEnded !== 'boolean') ||
         (d.extras != null && (!plain(d.extras) || !Object.values(d.extras).every(list =>
           Array.isArray(list) && list.every(x => plain(x) && finite(x.value)))))) {
       throw Error('O backup não tem o formato esperado para 2026 e 2027.');
