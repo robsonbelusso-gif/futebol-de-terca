@@ -94,11 +94,11 @@ function renderSummary() {
   let html = '<div class="summary-grid">' + metrics.map(([label, value, detail, style]) =>
     '<div class="metric-card ' + style + (value < 0 ? ' metric-negative' : '') + '"><p class="metric-label">' +
     esc(label) + '</p><div class="metric-value">' + money(value) + '</div><small>' + esc(detail) + '</small></div>'
-  ).join('') + '</div><div class="summary-meta"><span>' + played.length + ' jogos realizados</span><span>' +
-    d.p.filter(player => player.a).length + ' jogadores ativos</span><span>Exercício ' + Y() + '</span></div>' +
-    '<div class="ledger-grid">' + [['Outras entradas', extra], ['Multas recebidas', fines], ['Despesas pagas', expenses]]
+  ).join('') + '</div><div class="ledger-grid">' + [['Outras entradas', extra], ['Multas recebidas', fines], ['Despesas pagas', expenses]]
       .map(([label, value]) => '<div class="ledger-item"><small>' + label + '</small><strong>' + money(value) + '</strong></div>').join('') +
-    '</div><h2 class="section-heading">Desempenho dos times</h2>';
+    '</div><div class="summary-meta"><span>' + played.length + ' jogos realizados</span><span>' +
+    d.p.filter(player => player.a).length + ' jogadores ativos</span><span>Exercício ' + Y() + '</span></div>' +
+    '<h2 class="section-heading">Desempenho dos times</h2>';
   return html + renderSeasonResult(d) + renderStandings(d);
 }
 
