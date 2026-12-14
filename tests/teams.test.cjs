@@ -31,6 +31,19 @@ test('viewing legacy team data does not migrate or save operational data',()=>{
 test('field formats include exactly 5,7 or 11 unique positions and one goalkeeper',()=>{
   const a=app();for(const n of [5,7,11]){assert.equal(a.run(`teamLayouts[${n}].length`),n);assert.equal(a.run(`new Set(teamLayouts[${n}].map(x=>x[0])).size`),n);assert.equal(a.run(`teamLayouts[${n}].filter(x=>x[0]==='GK').length`),1)}
 });
+test('seven-player format has one goalkeeper, one center-back, two full-backs, two midfielders and one striker',()=>{
+  const a=app();
+  const roles=JSON.parse(a.run('JSON.stringify(teamLayouts[7].map(slot=>slot[1]))'));
+  assert.deepEqual(roles,['Goleiro','Zagueiro','Lateral esquerdo','Lateral direito','Meia esquerdo','Meia direito','Atacante']);
+});
+test('updated seven-player layout retains every existing position reference',()=>{
+  const a=app();
+  const keys=JSON.parse(a.run('JSON.stringify(teamLayouts[7].map(slot=>slot[0]).sort())'));
+  assert.deepEqual(keys,['D1','D2','F1','GK','M1','M2','M3']);
+  a.run("placeTeamPlayer(0,'D1');placeTeamPlayer(1,'M3');let saved=JSON.parse(JSON.stringify(db));validate(saved);db=saved");
+  assert.equal(a.run("positionPlayer('D1').player.n"),'Alfa');
+  assert.equal(a.run("positionPlayer('M3').player.n"),'Beta');
+});
 test('touch flow assigns only an active player from the selected team',()=>{
   const a=app();a.run("chooseTeamPosition('GK');teamPickPlayer(0)");
   assert.equal(a.run("positionPlayer('GK').player.n"),'Alfa');assert.equal(a.run('saves'),1);

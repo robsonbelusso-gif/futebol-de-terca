@@ -13,8 +13,9 @@ const teamLayouts = {
     ['M1', 'Ala esquerdo', 22, 43], ['M2', 'Ala direito', 78, 43], ['F1', 'Pivô', 50, 18]
   ],
   7: [
-    ['GK', 'Goleiro', 50, 87], ['D1', 'Defensor esquerdo', 28, 67], ['D2', 'Defensor direito', 72, 67],
-    ['M1', 'Meia esquerdo', 20, 43], ['M2', 'Meia central', 50, 43], ['M3', 'Meia direito', 80, 43],
+    ['GK', 'Goleiro', 50, 87], ['D1', 'Zagueiro', 50, 68],
+    ['D2', 'Lateral esquerdo', 18, 64], ['M3', 'Lateral direito', 82, 64],
+    ['M1', 'Meia esquerdo', 28, 41], ['M2', 'Meia direito', 72, 41],
     ['F1', 'Atacante', 50, 18]
   ],
   11: [
