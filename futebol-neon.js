@@ -56,6 +56,7 @@ function validate(data) {
       throw Error('O backup não tem o formato esperado para 2026 e 2027.');
     }
   }
+  validateTeams(data);
   return data;
 }
 
@@ -315,7 +316,7 @@ async function sync() {
         render();
       }
     } else if (cache?.revision !== remote.revision || mode !== 'ready') {
-      if (mode !== 'ready' || (!document.querySelector('#gameForm:not(:empty), #fineForm:not(:empty), #grillForm:not(:empty)') &&
+      if (mode !== 'ready' || (!document.querySelector('#gameForm:not(:empty), #fineForm:not(:empty), #grillForm:not(:empty), #teamPositionPicker') &&
           !document.activeElement?.matches('input, select, textarea'))) showRemote(remote);
     } else {
       status('Sincronizado');

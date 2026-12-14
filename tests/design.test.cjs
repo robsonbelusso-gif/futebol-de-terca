@@ -15,6 +15,7 @@ function app() {
     localStorage:{getItem:()=>null},Intl,setTimeout,clearTimeout,alert() {}});
   const html = fs.readFileSync(path.join(root,'index.html'),'utf8');
   new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]).runInContext(ctx);
+  new vm.Script(fs.readFileSync(path.join(root, 'futebol-times.js'), 'utf8')).runInContext(ctx);
   const neon = fs.readFileSync(path.join(root,'futebol-neon.js'),'utf8');
   new vm.Script(neon.slice(0,neon.lastIndexOf('\nstartApp();'))).runInContext(ctx);
   vm.runInContext(`
@@ -72,8 +73,8 @@ test('navigation retains all original tabs and exposes the active page',()=>{
 test('new stylesheet and script versions are included in the offline cache',()=>{
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   const worker=fs.readFileSync(path.join(root,'futebol-worker.js'),'utf8');
-  for(const file of ['futebol-neon.js?v=20261214-visual1','futebol-theme.css?v=20261214-visual1']) {assert.ok(html.includes(file));assert.ok(worker.includes(file));}
-  assert.ok(worker.includes('app-neon-20261214-visual1'));
+  for(const file of ['futebol-neon.js?v=20261214-times1','futebol-theme.css?v=20261214-visual1','futebol-times.js?v=20261214-times1','futebol-times.css?v=20261214-times1']) {assert.ok(html.includes(file));assert.ok(worker.includes(file));}
+  assert.ok(worker.includes('app-neon-20261214-times1'));
 });
 
 test('signup and recovery retain their original form controls and accessible eye buttons',()=>{

@@ -18,6 +18,7 @@ function app() {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const inline = html.match(/<script>([\s\S]*?)<\/script>/)[1];
   new vm.Script(inline).runInContext(context);
+  new vm.Script(fs.readFileSync(path.join(root, 'futebol-times.js'), 'utf8')).runInContext(context);
   const neon = fs.readFileSync(path.join(root, 'futebol-neon.js'), 'utf8');
   new vm.Script(neon.slice(0, neon.lastIndexOf('\nstartApp();'))).runInContext(context);
   vm.runInContext(`
