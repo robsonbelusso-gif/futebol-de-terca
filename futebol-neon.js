@@ -172,6 +172,8 @@ const recoveryKey = () => cachePrefix + account + ':recuperacao:' + Date.now() +
 function status(message) {
   currentStatus = message;
   $('saveStatus').textContent = message;
+  const feedback = $('loginFeedback');
+  if (feedback) feedback.textContent = message;
 }
 
 function persist() {
@@ -351,15 +353,27 @@ async function createGroup(event) {
 
 function syncPanel() {
   const title = '<div class="card"><h2>Conta e sincronização</h2>';
-  if (!account) return title +
-    '<form class="auth-form" onsubmit="login(event)"><label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
-    '<label for="loginPassword">Senha</label><div class="password-field"><input id="loginPassword" name="password" type="password" autocomplete="current-password" required maxlength="128">' +
-    '<button type="button" aria-controls="loginPassword" aria-label="Mostrar senha" aria-pressed="false" onclick="togglePassword(this)">Mostrar</button></div>' +
-    '<button type="submit">Entrar</button></form><p class="auth-links"><a href="./cadastro.html">Criar conta</a><a href="./senha.html?modo=criar">Já uso o app: criar senha</a><a href="./senha.html">Esqueci minha senha</a></p>' +
-    '<details><summary>Entrar com código por e-mail</summary><form class="auth-form" onsubmit="loginWithCode(event)">' +
-    '<label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
-    '<label>Código<input name="otp" inputmode="numeric" autocomplete="one-time-code"></label>' +
-    '<button type="submit">Enviar código ou entrar</button></form></details><p>Entre para sincronizar seus dados entre aparelhos.</p></div>';
+  if (!account) {
+    const feedback = ['Entre para acessar seu grupo', ''].includes(currentStatus) ? '' : currentStatus;
+    return '<div class="auth-layout"><section class="auth-intro"><p class="auth-kicker">Seu grupo, organizado</p>' +
+      '<h2>Seu futebol,<br>em dia.</h2><p>Menos tempo nas contas.<br>Mais tempo dentro de campo.</p>' +
+      '<div class="auth-benefits"><span><i class="benefit-check" aria-hidden="true">✓</i>Mensalidades e caixa em um só lugar</span>' +
+      '<span><i class="benefit-check" aria-hidden="true">✓</i>Jogos, resultados e escala de assadores</span>' +
+      '<span><i class="benefit-check" aria-hidden="true">✓</i>Seus dados sincronizados entre aparelhos</span></div></section>' +
+      '<section class="card auth-card"><h1>Entre no Sodotarp Futebol</h1><p class="auth-caption">Acesse sua conta para cuidar do seu grupo.</p>' +
+      '<form class="auth-form" onsubmit="login(event)"><label>E-mail<input name="email" type="email" autocomplete="username" placeholder="seu@email.com" required></label>' +
+      '<label for="loginPassword">Senha</label><div class="password-field"><input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="Sua senha" required maxlength="128">' +
+      '<button class="password-toggle" type="button" aria-controls="loginPassword" aria-label="Mostrar senha" aria-pressed="false" onclick="togglePassword(this)">Mostrar</button></div>' +
+      '<a class="auth-forgot" href="./senha.html">Esqueci minha senha</a><button type="submit">Entrar</button></form>' +
+      '<p id="loginFeedback" class="auth-feedback" role="status" aria-live="polite">' + esc(feedback) + '</p>' +
+      '<p class="auth-footer">Ainda não tem conta? <a href="./cadastro.html">Criar conta</a></p>' +
+      '<p class="auth-legacy">Já usava o app com código? <a href="./senha.html?modo=criar">Criar minha senha</a></p>' +
+      '<details class="auth-alternative"><summary>Entrar com código por e-mail</summary><p>Você também pode entrar sem senha, usando um código de uso único.</p>' +
+      '<form class="auth-form" onsubmit="loginWithCode(event)"><label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
+      '<label>Código<input name="otp" inputmode="numeric" autocomplete="one-time-code"></label>' +
+      '<button type="submit">Enviar código ou entrar</button></form></details>' +
+      '<p class="auth-note">Organizado no computador. Sempre à mão no celular.</p></section></div>';
+  }
   if (groupRegistrationPending) return title +
     '<h3>Crie seu grupo</h3><p>30 dias grátis. Depois, R$ 9,99 por mês por grupo.</p>' +
     '<form onsubmit="createGroup(event)"><label>Nome do grupo <input name="groupName" maxlength="80" required></label> ' +
