@@ -67,13 +67,13 @@ test('navigation retains all original tabs and exposes the active page',()=>{
   const a=app();a.run("account='preview';tab='Jogos';render()");
   const html=a.element('nav').innerHTML;
   for(const name of ['Resumo','Jogadores','Mensalidades','Assadores','Jogos','Multas','Contas a pagar','Financeiro','Configurações','Sair']) assert.ok(html.includes(name),name);
-  assert.match(html,/aria-current="page" onclick="tab='Jogos'/);
+  assert.match(html,/aria-current="page" onclick="selectTab\('Jogos'\)/);
 });
 
 test('new stylesheet and script versions are included in the offline cache',()=>{
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   const worker=fs.readFileSync(path.join(root,'futebol-worker.js'),'utf8');
-  for(const file of ['futebol-neon.js?v=20261214-credit2','futebol-theme.css?v=20261214-visual1','futebol-times.js?v=20261214-times2','futebol-times.css?v=20261214-times1']) {assert.ok(html.includes(file));assert.ok(worker.includes(file));}
+  for(const file of ['futebol-neon.js?v=20261214-period1','futebol-theme.css?v=20261214-visual1','futebol-times.js?v=20261214-times2','futebol-times.css?v=20261214-times1']) {assert.ok(html.includes(file));assert.ok(worker.includes(file));}
   assert.ok(worker.includes('app-neon-20261214-season1'));
 });
 

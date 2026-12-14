@@ -111,6 +111,7 @@ function creditSettled(config = db?._appConfig) {
 }
 
 function creditMonth(player, year, index) {
+  if (!Number.isInteger(index) || index < 0 || index > 11) return false;
   if (creditSettled()) return false;
   return player.creditId === 'chope-2026' &&
     ((year === '2026' && index === 11) || (year === '2027' && index < 9));
@@ -591,6 +592,7 @@ async function restore(el) {
 
 
 async function startApp() {
+  restoreViewPreferences();
   privateConfig = read(privateConfigKey);
   if (account) {
     if (cache?.payload?._appConfig) privateConfig = cache.payload._appConfig;
