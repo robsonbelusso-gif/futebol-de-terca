@@ -84,7 +84,7 @@ function normalize(data) {
     }
     d.f['Lenha/Assador'] ??= Array(12).fill(null);
     const aliases = config.creditAliases?.[year] || [];
-    if (!d.p.some(p => p.creditId === 'chope-2026')) {
+    if (!creditSettled(config) && !d.p.some(p => p.creditId === 'chope-2026')) {
       const player = aliases.map(name => d.p.find(p => p.t === '🔴' && p.n.trim().toLowerCase() === name)).find(Boolean);
       if (player) player.creditId = 'chope-2026';
     }
@@ -106,7 +106,12 @@ function normalize(data) {
   return data;
 }
 
+function creditSettled(config = db?._appConfig) {
+  return config?.creditSettlement?.creditId === 'chope-2026' && config.creditSettlement.status === 'sponsorship';
+}
+
 function creditMonth(player, year, index) {
+  if (creditSettled()) return false;
   return player.creditId === 'chope-2026' &&
     ((year === '2026' && index === 11) || (year === '2027' && index < 9));
 }
@@ -133,6 +138,7 @@ function creditLabel(player, year, index) {
 }
 
 function remainingCredit() {
+  if (creditSettled()) return 0;
   let used = 0;
   for (const year of ['2026', '2027']) {
     const player = db[year].p.find(p => p.creditId === 'chope-2026');
@@ -145,6 +151,11 @@ function remainingCredit() {
 }
 
 function creditSummary() {
+  if (creditSettled()) {
+    const settlement = db._appConfig.creditSettlement;
+    return '<p>' + esc(settlement.displayName || '') + ' · Crédito do chope encerrado por patrocínio de ' + money(settlement.amount) +
+      ', sem entrada de dinheiro no caixa. Mensalidades cobradas normalmente desde dezembro de 2026.</p>';
+  }
   if (!db._appConfig?.creditDisplayName) return '';
   return '<p>' + esc(db._appConfig?.creditDisplayName || '') + ' · Crédito de ' + money(creditAmount) +
     ' · Saldo restante ' + money(remainingCredit()) +
@@ -152,11 +163,13 @@ function creditSummary() {
 }
 
 function closingSummary(d) {
-  if (!db._appConfig?.creditDisplayName) return '';
+  if (!db._appConfig?.creditDisplayName && !creditSettled()) return '';
   const bbq = d.f.Churrasco[11] || 0;
   const chope = d.closingDraft2026.amount;
   return '<p>Encerramento: ' + money(bbq + chope) + ' · Churrasco ' + money(bbq) +
-    ' · Chope ' + money(chope) + ' a compensar nas mensalidades de ' + esc(db._appConfig?.creditDisplayName || '') + '.</p>';
+    ' · Chope ' + money(chope) + (creditSettled()
+      ? ' coberto por patrocínio, sem movimentação de caixa nem compensação de mensalidades.'
+      : ' a compensar nas mensalidades de ' + esc(db._appConfig?.creditDisplayName || '') + '.') + '</p>';
 }
 
 let session = read(sessionKey);
