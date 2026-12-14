@@ -1,5 +1,5 @@
 'use strict';
-const cacheName = 'futebol-de-terca-app-neon-20261214-season1-resumo2';
+const cacheName = 'futebol-de-terca-app-neon-20261214-season1-assadores-lista1';
 const appFiles = ['./', './futebol-temporada.css?v=20261214-season1', './futebol-times.js?v=20261214-times2', './futebol-times.css?v=20261214-times1', './futebol-theme.css?v=20261214-visual1', './futebol-neon.js?v=20261214-season1', './manifest.webmanifest', './apple-touch-icon.png'];
 self.addEventListener('install', event => { event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(appFiles)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', event => { event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('futebol-de-terca-app-') && key !== cacheName).map(key => caches.delete(key)))).then(() => self.clients.claim())); });
