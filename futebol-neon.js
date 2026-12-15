@@ -212,6 +212,10 @@ function persist() {
 }
 
 function canEdit() {
+  if (account && typeof FutebolBilling !== 'undefined' && !FutebolBilling.allowed()) {
+    alert('Verifique sua assinatura em Ajuda e assinatura, nas Configurações.');
+    return false;
+  }
   if (!account || (mode === 'ready' && !conflicting)) return true;
   alert('Abra Configurações para concluir a migração ou resolver a sincronização.');
   return false;
@@ -275,6 +279,16 @@ async function sync() {
   }
   busy = true;
   try {
+    if (typeof FutebolBilling !== 'undefined') {
+      const billingWasUnknown = !FutebolBilling.subscription;
+      await FutebolBilling.refresh();
+      if (FutebolBilling.subscription?.registered && !FutebolBilling.allowed()) {
+        status('Assinatura vencida · confira as instruções de pagamento');
+        render();
+        return;
+      }
+      if (billingWasUnknown || tab === 'Admin' || tab === 'Configurações') render();
+    }
     const rows = await readCloud('revision,payload');
     if (rows.length !== 1) {
       mode = 'unauthorized';
@@ -391,7 +405,7 @@ function syncPanel() {
       '<p class="auth-note">Organizado no computador. Sempre à mão no celular.</p></section></div>';
   }
   if (groupRegistrationPending) return title +
-    '<h3>Crie seu grupo</h3><p>30 dias grátis. Depois, R$ 9,99 por mês por grupo.</p>' +
+    '<h3>Crie seu grupo</h3><p>30 dias grátis. Depois, R$ 19,99 por mês por grupo.</p>' +
     '<form onsubmit="createGroup(event)"><label>Nome do grupo <input name="groupName" maxlength="80" required></label> ' +
     '<button type="submit">Começar período gratuito</button></form><p>' + supportLink + '</p>' +
     '<button onclick="leave()">Sair</button></div>';
@@ -402,7 +416,7 @@ function syncPanel() {
   if (conflicting) actions =
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
-  return title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
+  return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda e assinatura</h2><p>Informe seu pagamento no botão Já paguei acima. A equipe confere o extrato e confirma a mensalidade. Para dúvidas, fale com o suporte.</p></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
     recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p></div>';
 }
 
@@ -494,6 +508,7 @@ async function loginWithCode(event) {
 }
 
 async function leave() {
+  if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
   if (busy) return alert('Aguarde a sincronização terminar.');
   if (cache?.dirty && !confirm('Há alterações pendentes. Elas ficarão neste aparelho até você entrar novamente. Sair?')) return;
   clearTimeout(timer);

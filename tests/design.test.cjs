@@ -73,7 +73,7 @@ test('navigation retains all original tabs and exposes the active page',()=>{
 test('new stylesheet and script versions are included in the offline cache',()=>{
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   const worker=fs.readFileSync(path.join(root,'futebol-worker.js'),'utf8');
-  for(const file of ['futebol-neon.js?v=20261214-period1','futebol-theme.css?v=20261214-visual1','futebol-times.js?v=20261214-times2','futebol-times.css?v=20261214-times1']) {assert.ok(html.includes(file));assert.ok(worker.includes(file));}
+  for(const file of ['futebol-neon.js?v=20261214-billing1','futebol-theme.css?v=20261214-visual1','futebol-times.js?v=20261214-times2','futebol-times.css?v=20261214-times1']) {assert.ok(html.includes(file));assert.ok(worker.includes(file));}
   assert.ok(worker.includes('app-neon-20261214-season1'));
 });
 
