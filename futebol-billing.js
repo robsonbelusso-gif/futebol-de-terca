@@ -8,25 +8,57 @@ const FutebolBilling = {
   working: false,
   async rpc(name, args = {}) {
     const client = await getNeonClient();
-    const { data, error } = await client.rpc(name, args);
-    if (error) throw Error(error.message);
+    const { data, error, status } = await client.rpc(name, args);
+    if (error) throw Object.assign(Error(error.message), { httpStatus: status });
     return data;
   },
-  async refresh() {
-    const actor = account;
+  adminAttemptAt: 0,
+  adminPending: null,
+  adminUnavailable: false,
+  adminSequence: 0,
+  async refresh({ includeAdmin = true } = {}) {
+    const actor = session;
     const value = await this.rpc('futebol_subscription_status');
-    if (actor !== account) return;
+    if (actor !== session) return;
     this.subscription = value;
     this.serverOffset = Date.parse(value.server_now) - Date.now();
-    if (value.is_admin) {
-      const overview = await this.rpc('futebol_admin_overview', { page_offset: this.offset });
-      if (actor !== account) return;
+    if (!value.is_admin) {
+      this.admin = null;
+      this.adminUnavailable = false;
+      return;
+    }
+    if (includeAdmin) await this.refreshAdmin();
+  },
+  async refreshAdmin() {
+    if (!account || !this.subscription?.is_admin) return;
+    const actor = session, offset = this.offset, seq = ++this.adminSequence;
+    try {
+      const overview = await this.rpc('futebol_admin_overview', { page_offset: offset });
+      if (actor !== session || !this.subscription?.is_admin || offset !== this.offset || seq !== this.adminSequence) return;
       this.admin = overview;
+      this.adminUnavailable = false;
       const badge = document.getElementById('billingAlertCount');
       if (badge) badge.textContent = String(overview.alerts);
-    } else this.admin = null;
+    } catch (error) {
+      if (actor === session && this.subscription?.is_admin && seq === this.adminSequence) this.adminUnavailable = true;
+      throw error;
+    }
   },
-  reset() { this.subscription = null; this.admin = null; this.offset = 0; this.message = ''; },
+  loadAdminInBackground() {
+    if (!account || !this.subscription?.is_admin || this.adminPending || Date.now() - this.adminAttemptAt < 60000) return;
+    this.adminAttemptAt = Date.now();
+    const actor = session;
+    const job = this.refreshAdmin();
+    this.adminPending = job;
+    const repaint = () => { if (actor === session && tab === 'Admin') render(); };
+    void job.then(repaint, repaint).finally(() => {
+      if (this.adminPending === job) this.adminPending = null;
+    }).catch(() => {});
+  },
+  reset() {
+    this.subscription = null; this.admin = null; this.offset = 0; this.message = '';
+    this.adminUnavailable = false; this.adminPending = null; this.adminAttemptAt = 0; this.adminSequence++;
+  },
   allowed() {
     const s = this.subscription;
     if (!s) return false;
@@ -44,7 +76,8 @@ const FutebolBilling = {
   panel() {
     const s = this.subscription;
     if (!account) return '';
-    if (!s) return '<section class="card"><h2>Assinatura</h2><p>Conecte-se para verificar sua assinatura.</p><button onclick="sync()">Verificar novamente</button></section>';
+    if (!s) return '<section class="card"><h2>Verificação de acesso</h2><p role="status">' +
+      esc(currentStatus || 'Conectando…') + '</p><button type="button" onclick="sync()">Tentar novamente</button></section>';
     if (!s.registered && !s.exempt) return '';
     let html = '<section class="card billing-panel"><h2>Assinatura do aplicativo</h2><p><strong>' + esc(this.status(s)) + '</strong></p>';
     if (s.exempt) return html + '<p>Seu acesso é isento de mensalidade.</p></section>';
@@ -78,7 +111,9 @@ const FutebolBilling = {
   adminPanel() {
     if (!this.subscription?.is_admin) return '';
     const data = this.admin;
-    if (!data) return '<section class="card"><p>Carregando administração…</p></section>';
+    if (!data) return this.adminUnavailable
+      ? '<section class="card"><p>Painel de cobranças temporariamente indisponível.</p><button type="button" onclick="FutebolBilling.page(0)">Tentar novamente</button></section>'
+      : '<section class="card"><p>Carregando administração…</p></section>';
     const rows = data.users.map(user => {
       const payment = user.payment;
       const pending = payment?.status === 'pending';
