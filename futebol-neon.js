@@ -278,10 +278,11 @@ async function sync() {
     return;
   }
   busy = true;
+  let refreshAdminAfterSync = false;
   try {
     if (typeof FutebolBilling !== 'undefined') {
       const billingWasUnknown = !FutebolBilling.subscription;
-      await FutebolBilling.refresh();
+      await FutebolBilling.refresh({ includeAdmin: false });
       if (FutebolBilling.subscription?.registered && !FutebolBilling.allowed()) {
         status('Assinatura vencida · confira as instruções de pagamento');
         render();
@@ -301,6 +302,7 @@ async function sync() {
     }
     groupRegistrationPending = false;
     const remote = rows[0];
+    refreshAdminAfterSync = typeof FutebolBilling !== 'undefined' && FutebolBilling.subscription?.is_admin;
     if (remote.payload?._appConfig) {
       privateConfig = remote.payload._appConfig;
       try { write(privateConfigKey, privateConfig); } catch {}
@@ -351,11 +353,19 @@ async function sync() {
       status('Sincronizado');
     }
   } catch (error) {
-    status([400, 401, 403].includes(error.httpStatus)
-      ? 'Sessão ou acesso indisponível · entre novamente'
-      : 'Sincronização indisponível · tentando novamente');
+    refreshAdminAfterSync = false;
+    if (Number(error.httpStatus) === 401) {
+      if (!cache?.dirty || persist()) resetLocalSession('Sua sessão expirou. Entre novamente.');
+      else render();
+    } else {
+      status(Number(error.httpStatus) === 403
+        ? 'Não foi possível validar o acesso desta conta · tente novamente'
+        : 'Sincronização indisponível · tentando novamente');
+      if (typeof FutebolBilling !== 'undefined' && !FutebolBilling.subscription) render();
+    }
   } finally {
     busy = false;
+    if (refreshAdminAfterSync) FutebolBilling.loadAdminInBackground();
   }
 }
 
@@ -508,7 +518,6 @@ async function loginWithCode(event) {
 }
 
 async function leave() {
-  if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
   if (busy) return alert('Aguarde a sincronização terminar.');
   if (cache?.dirty && !confirm('Há alterações pendentes. Elas ficarão neste aparelho até você entrar novamente. Sair?')) return;
   clearTimeout(timer);
@@ -518,7 +527,13 @@ async function leave() {
     catch { /* The stored session can still be removed if the server is unavailable. */ }
     finally { busy = false; }
   }
-  localStorage.removeItem(sessionKey);
+  resetLocalSession('Entre para acessar seu grupo');
+}
+
+function resetLocalSession(message) {
+  clearTimeout(timer);
+  try { localStorage.removeItem(sessionKey); } catch {}
+  if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
   session = account = cache = null;
   conflicting = false;
   groupRegistrationPending = false;
@@ -526,7 +541,7 @@ async function leave() {
   mode = 'local';
   db = null;
   privateConfig = null;
-  status('Entre para acessar seu grupo');
+  status(message);
   render();
 }
 
