@@ -160,7 +160,7 @@ const FutebolBilling = {
     }
     if (!this.subscription.registered || this.allowed()) return false;
     $('nav').innerHTML = '<button onclick="leave()">Sair</button>';
-    $('out').innerHTML = '<section class="card"><h2>Renove sua assinatura</h2><p>O período de acesso terminou. Informe o Pix para conferência e liberação.</p><p><a href="mailto:suporte@sodotarp.com.br">Falar com o suporte</a></p></section>' + this.panel();
+    $('out').innerHTML = '<section class="card"><h2>Renove sua assinatura</h2><p>O período de acesso terminou. Informe o Pix para conferência e liberação.</p><p><a href="mailto:cobranca@sodotarp.com.br">Falar sobre cobrança</a></p></section>' + this.panel();
     return true;
   }
 };
