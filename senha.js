@@ -114,28 +114,3 @@ resetForm?.addEventListener('submit', async event => {
     requestForm.hidden = false;
   } finally { button.disabled = false; }
 });
-const signupForm = document.getElementById('signup-form');
-signupForm?.addEventListener('submit', async event => {
-  event.preventDefault();
-  const password = matchingPasswords(signupForm);
-  if (!password) return;
-  const email = String(new FormData(signupForm).get('email') || '').trim();
-  const button = signupForm.querySelector('button[type=submit]');
-  button.disabled = true;
-  try {
-    const client = await authClient();
-    const { error } = await client.signUp.email({
-      email, password, name: email.split('@')[0], callbackURL: new URL('./', location.href).href
-    });
-    if (error) {
-      notify('Não foi possível criar a conta. Se já usava este e-mail, volte para entrar ou criar sua senha.');
-      return;
-    }
-    signupForm.reset();
-    signupForm.hidden = true;
-    document.getElementById('signup-confirmation').hidden = false;
-    notify('Cadastro recebido. Confira seu e-mail para confirmar a conta.');
-  } catch {
-    notify('Não foi possível criar a conta. Confira sua conexão e tente novamente.');
-  } finally { button.disabled = false; }
-});

@@ -81,32 +81,7 @@ const FutebolBilling = {
     if (!s.registered && !s.exempt) return '';
     let html = '<section class="card billing-panel"><h2>Assinatura do aplicativo</h2><p><strong>' + esc(this.status(s)) + '</strong></p>';
     if (s.exempt) return html + '<p>Seu acesso é isento de mensalidade.</p></section>';
-    html += '<p>R$ 19,99 por mês por grupo. Teste grátis de 30 dias.</p><p>Teste até ' + this.date(s.trial_ends_at) + '. Acesso pago até ' + this.date(s.paid_until) + '.</p>';
-    html += '<p>Faça um Pix de <strong>R$ 19,99</strong> para a mesma chave do Sodotarp Finance.</p><label>Chave Pix (CNPJ)<input readonly value="66063219000148" aria-label="Chave Pix CNPJ"></label> <button onclick="FutebolBilling.copyPix()">Copiar chave Pix</button>';
-    html += '<p>Depois do Pix, clique em “Já paguei”. A liberação acontece após a conferência do recebimento no extrato bancário.</p>';
-    if (s.payment?.status === 'pending') html += '<p role="status"><strong>Aguardando conferência do Pix informado em ' + this.date(s.payment.reported_at) + '.</strong></p>';
-    else html += (s.payment?.status === 'rejected' ? '<p>O último pagamento informado não foi localizado. Confira a transferência ou fale com o suporte.</p>' : '') + '<button ' + (this.working ? 'disabled' : '') + ' onclick="FutebolBilling.report()">Já paguei</button>';
-    return html + '<p role="status">' + esc(this.message) + '</p></section>';
-  },
-  async copyPix() {
-    try { await navigator.clipboard.writeText('66063219000148'); this.message = 'Chave Pix copiada.'; }
-    catch { this.message = 'Selecione e copie a chave Pix no campo acima.'; }
-    render();
-  },
-  async report() {
-    if (this.working) return;
-    this.working = true;
-    render();
-    const key = 'futebol-pix-request:' + account;
-    try {
-      const requestId = localStorage.getItem(key) || crypto.randomUUID();
-      localStorage.setItem(key, requestId);
-      await this.rpc('futebol_report_pix', { request_id: requestId });
-      await this.refresh();
-      localStorage.removeItem(key);
-      this.message = 'Pagamento informado. Aguarde a conferência no extrato.';
-    } catch { this.message = 'Não foi possível confirmar o envio. Tente novamente.'; }
-    finally { this.working = false; render(); }
+    return html + '<p>Não estamos iniciando cobranças no momento. Se precisar de ajuda com seu acesso, fale com o suporte.</p><p><a href="mailto:suporte@sodotarp.com.br">Falar com o suporte</a></p></section>';
   },
   adminPanel() {
     if (!this.subscription?.is_admin) return '';
@@ -160,7 +135,7 @@ const FutebolBilling = {
     }
     if (!this.subscription.registered || this.allowed()) return false;
     $('nav').innerHTML = '<button onclick="leave()">Sair</button>';
-    $('out').innerHTML = '<section class="card"><h2>Renove sua assinatura</h2><p>O período de acesso terminou. Informe o Pix para conferência e liberação.</p><p><a href="mailto:cobranca@sodotarp.com.br">Falar sobre cobrança</a></p></section>' + this.panel();
+    $('out').innerHTML = '<section class="card"><h2>Acesso ao aplicativo</h2><p>Não estamos iniciando cobranças no momento. Para ajuda com seu acesso, fale com o suporte.</p><p><a href="mailto:suporte@sodotarp.com.br">Falar com o suporte</a></p></section>' + this.panel();
     return true;
   }
 };

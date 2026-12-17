@@ -372,25 +372,6 @@ async function sync() {
 const supportLink = '<a href="mailto:suporte@sodotarp.com.br">Suporte</a>';
 const billingLink = '<a href="mailto:cobranca@sodotarp.com.br">Cobrança</a>';
 
-async function createGroup(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = form.querySelector('button');
-  const name = String(new FormData(form).get('groupName') || '').trim();
-  if (!name || !groupRegistrationPending) return;
-  button.disabled = true;
-  try {
-    const client = await getNeonClient();
-    const { data, error } = await client.rpc('futebol_start_trial', { group_name: name });
-    if (error || !data) throw Error('Cadastro indisponível');
-    await sync();
-  } catch {
-    status('Não foi possível criar o grupo. Tente novamente ou fale com o suporte.');
-  } finally {
-    button.disabled = false;
-  }
-}
-
 function syncPanel() {
   const title = '<div class="card"><h2>Conta e sincronização</h2>';
   if (!account) {
@@ -406,7 +387,7 @@ function syncPanel() {
       '<button class="password-toggle" type="button" aria-controls="loginPassword" aria-label="Mostrar senha" aria-pressed="false" onclick="togglePassword(this)">Mostrar</button></div>' +
       '<a class="auth-forgot" href="./senha.html">Esqueci minha senha</a><button type="submit">Entrar</button></form>' +
       '<p id="loginFeedback" class="auth-feedback" role="status" aria-live="polite">' + esc(feedback) + '</p>' +
-      '<p class="auth-footer">Ainda não tem conta? <a href="./cadastro.html">Criar conta</a></p>' +
+      '<p class="auth-footer">Novos cadastros estão pausados.</p>' +
       '<p class="auth-legacy">Já usava o app com código? <a href="./senha.html?modo=criar">Criar minha senha</a></p>' +
       '<details class="auth-alternative"><summary>Entrar com código por e-mail</summary><p>Você também pode entrar sem senha, usando um código de uso único.</p>' +
       '<form class="auth-form" onsubmit="loginWithCode(event)"><label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
@@ -415,9 +396,7 @@ function syncPanel() {
       '<p class="auth-note">Organizado no computador. Sempre à mão no celular.</p></section></div>';
   }
   if (groupRegistrationPending) return title +
-    '<h3>Crie seu grupo</h3><p>30 dias grátis. Depois, R$ 19,99 por mês por grupo.</p>' +
-    '<form onsubmit="createGroup(event)"><label>Nome do grupo <input name="groupName" maxlength="80" required></label> ' +
-    '<button type="submit">Começar período gratuito</button></form><p>' + supportLink + '</p>' +
+    '<h3>Novos grupos estão pausados</h3><p>Se você já usa o app e precisa de ajuda para acessar seu grupo, fale com o suporte.</p><p>' + supportLink + '</p>' +
     '<button onclick="leave()">Sair</button></div>';
   let actions = '<button onclick="sync()">Sincronizar agora</button>';
   if (mode === 'migration') actions =
@@ -426,7 +405,7 @@ function syncPanel() {
   if (conflicting) actions =
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
-  return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda e assinatura</h2><p>Informe seu pagamento no botão Já paguei acima. A equipe confere o extrato e confirma a mensalidade. Para dúvidas, fale com o suporte.</p></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
+  return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda</h2><p>Para dúvidas sobre a conta, fale com o suporte.</p></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
     recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p></div>';
 }
 
