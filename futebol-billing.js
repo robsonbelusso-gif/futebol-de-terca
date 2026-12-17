@@ -117,13 +117,14 @@ const FutebolBilling = {
     const rows = data.users.map(user => {
       const payment = user.payment;
       const pending = payment?.status === 'pending';
-      const buttons = pending ? '<button ' + (this.working ? 'disabled' : '') + ' onclick="FutebolBilling.review(\'' + esc(payment.id) + '\',true)">Confirmar no extrato</button> <button ' + (this.working ? 'disabled' : '') + ' onclick="FutebolBilling.review(\'' + esc(payment.id) + '\',false)">Não localizado</button>' : '';
+      const buttons = pending ? '<button ' + (this.working ? 'disabled' : '') + ' onclick="FutebolBilling.review(\'' + esc(payment.id) + '\',true)">Liberar acesso</button> <button ' + (this.working ? 'disabled' : '') + ' onclick="FutebolBilling.review(\'' + esc(payment.id) + '\',false)">Não localizado</button>' : '';
       const paymentLabel = pending ? 'Pix informado · aguarda conferência' : payment?.status === 'confirmed' ? 'Pix confirmado' : payment?.status === 'rejected' ? 'Pix não localizado' : 'Nenhum Pix informado';
+      const detail = '<details><summary>Ver usuário</summary><p>' + esc(paymentLabel) + '</p>' + (buttons || '<p>Nenhum pagamento pendente para liberar.</p>') + '</details>';
       return [esc(user.email) + (user.new_user ? '<br><strong>Novo cadastro</strong>' : '') + '<br><small>' + (user.verified ? 'E-mail confirmado' : 'E-mail pendente') + '</small>',
         this.date(user.created_at), esc(user.group_name || 'Ainda sem grupo'), esc(this.status(user)), this.date(user.trial_ends_at), this.date(user.paid_until),
-        esc(paymentLabel) + (payment ? '<br>' + this.date(payment.reported_at) : ''), buttons];
+        esc(paymentLabel) + (payment ? '<br>' + this.date(payment.reported_at) : ''), detail];
     });
-    return '<section class="card"><h2>Admin · Assinaturas</h2><p>' + data.alerts + ' alerta(s) de cadastros novos e Pix aguardando conferência.</p><p>Confira o recebimento de R$ 19,99 no seu extrato antes de confirmar. A confirmação libera mais um mês de acesso.</p><button onclick="FutebolBilling.markSeen()">Marcar cadastros como vistos</button> <button onclick="FutebolBilling.page(' + this.offset + ')">Atualizar</button><p role="status">' + esc(this.message) + '</p></section>' +
+    return '<section class="card"><h2>Admin · Usuários</h2><p>' + data.alerts + ' alerta(s) de cadastros novos e Pix aguardando conferência.</p><p>Confira o recebimento de R$ 19,99 no seu extrato antes de confirmar. A confirmação libera mais um mês de acesso.</p><button onclick="FutebolBilling.markSeen()">Marcar cadastros como vistos</button> <button onclick="FutebolBilling.page(' + this.offset + ')">Atualizar</button><p role="status">' + esc(this.message) + '</p></section>' +
       table(['Usuário','Cadastro','Grupo','Situação','Fim do teste','Pago até','Pagamento','Conferência'], rows, 'billing-admin') +
       '<section class="card"><p>' + data.total + ' usuário(s)</p><button ' + (this.offset === 0 ? 'disabled' : '') + ' onclick="FutebolBilling.page(' + Math.max(0, this.offset - 100) + ')">Anterior</button> <button ' + (this.offset + 100 >= data.total ? 'disabled' : '') + ' onclick="FutebolBilling.page(' + (this.offset + 100) + ')">Próxima</button></section>';
   },
@@ -139,6 +140,7 @@ const FutebolBilling = {
     render();
   },
   async review(id, approve) {
+    if (!this.subscription?.is_admin) return;
     if (this.working || !confirm(approve ? 'Confirma que recebeu este Pix de R$ 19,99 no extrato? Será liberado mais um mês.' : 'Marcar este Pix como não localizado no extrato?')) return;
     this.working = true;
     render();
