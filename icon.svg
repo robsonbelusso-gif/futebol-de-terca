@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180"><rect width="180" height="180" rx="34" fill="#14283e"/><circle cx="90" cy="90" r="63" fill="#fff" stroke="#dce6ef" stroke-width="3"/><g fill="#14283e" stroke="#14283e" stroke-width="3" stroke-linejoin="round"><path d="M90 65 114 82 105 110 75 110 66 82Z"/><path d="M90 27 109 30 103 44 77 44 71 30Z M30 70 43 59 53 80 43 101 27 95Z M150 70 137 59 127 80 137 101 153 95Z M49 137 48 119 71 126 81 151 63 147Z M131 137 132 119 109 126 99 151 117 147Z"/><path fill="none" d="M90 65V44M66 82 53 80M114 82 127 80M75 110 71 126M105 110 109 126"/></g><path fill="#fff" transform="translate(59.1 53.2) scale(.125)" d="M335 172c-15-14-43-25-78-25-37 0-64 15-64 39 0 26 26 38 66 51 58 19 94 45 94 96 0 54-44 88-105 88-42 0-83-13-108-35l24-37c24 19 54 30 86 30 35 0 59-15 59-41 0-25-23-38-66-52-59-19-94-45-94-94 0-52 45-87 108-87 44 0 80 14 103 33z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
+  <title>Sodotarp Futebol</title>
+  <defs>
+    <clipPath id="ball"><circle cx="90" cy="90" r="66"/></clipPath>
+  </defs>
+  <rect width="180" height="180" rx="35" fill="#14283e"/>
+  <circle cx="90" cy="90" r="66" fill="#f7faff"/>
+  <g clip-path="url(#ball)" fill="#14283e">
+    <path d="M66 23h48l-9 19H75zM29 55l20 9-4 25-24 7-6-23zM151 55l-20 9 4 25 24 7 6-23zM32 124l21-9 17 17-4 26-22-5zM148 124l-21-9-17 17 4 26 22-5z"/>
+    <path d="M335 172c-15-14-43-25-78-25-37 0-64 15-64 39 0 26 26 38 66 51 58 19 94 45 94 96 0 54-44 88-105 88-42 0-83-13-108-35l24-37c24 19 54 30 86 30 35 0 59-15 59-41 0-25-23-38-66-52-59-19-94-45-94-94 0-52 45-87 108-87 44 0 80 14 103 33z" transform="translate(27.3 17.5) scale(.254)"/>
+  </g>
+  <circle cx="90" cy="90" r="66" fill="none" stroke="#dce8f7" stroke-width="1.4"/>
+</svg>
