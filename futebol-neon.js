@@ -2,9 +2,16 @@
 
 const authUrl = 'https://ep-damp-scene-bdb59b6q.neonauth.c-8.us-east-2.aws.neon.tech/neondb/auth';
 const dataUrl = 'https://ep-damp-scene-bdb59b6q.apirest.c-8.us-east-2.aws.neon.tech/neondb';
-let neonClient;
+let neonModule, neonClient;
+function loadNeonModule() {
+  neonModule ??= import('https://esm.sh/@neon/neon-js@0.10.2').catch(error => {
+    neonModule = null;
+    throw error;
+  });
+  return neonModule;
+}
 function getNeonClient() {
-  neonClient ??= import('https://esm.sh/@neon/neon-js@0.10.2')
+  neonClient ??= loadNeonModule()
     .then(({ createClient }) => createClient({ auth: { url: authUrl }, dataApi: { url: dataUrl + '/rest/v1' } }))
     .catch(error => {
       neonClient = null;
@@ -190,6 +197,48 @@ function status(message) {
   $('saveStatus').textContent = message;
   const feedback = $('loginFeedback');
   if (feedback) feedback.textContent = message;
+  const accessFeedback = $('accessFeedback');
+  if (accessFeedback) accessFeedback.textContent = message;
+}
+
+function restoreCachedGroup() {
+  if (!cache || !privateConfig) return false;
+  const previousConfig = privateConfig, previousInitial = initial;
+  try {
+    const original = clone(cache.payload);
+    db = normalize(clone(cache.payload));
+    cache.payload = db;
+    cache.dirty = cache.dirty || !sameData(original, db);
+    mode = 'ready';
+    return true;
+  } catch {
+    db = null;
+    privateConfig = previousConfig;
+    initial = previousInitial;
+    tab = 'Configurações';
+    try {
+      // Preserve exact bytes, separately from backups that the app can restore.
+      const cacheKey = cachePrefix + account;
+      const raw = localStorage.getItem(cacheKey);
+      if (raw === null || !sameData(JSON.parse(raw), cache)) throw Error('Cópia local alterada');
+      const quarantineKey = cacheKey + ':quarentena:' + Date.now() + ':' + Math.random().toString(36).slice(2);
+      localStorage.setItem(quarantineKey, raw);
+      if (localStorage.getItem(quarantineKey) !== raw) throw Error('Cópia local não preservada');
+      lastCacheWrite = cache;
+      cache = null;
+      mode = 'loading';
+    } catch {
+      // If storage is full, leave the original key untouched. Never upload it.
+      mode = 'cache-protected';
+    }
+    return false;
+  }
+}
+function showProtectedCache() {
+  if (mode !== 'cache-protected') return false;
+  status('Não foi possível abrir a cópia local. Ela foi preservada neste aparelho. Fale com o suporte antes de limpar o armazenamento.');
+  render();
+  return true;
 }
 
 function persist() {
@@ -274,7 +323,9 @@ function showRemote(remote) {
 async function sync() {
   if (!account || busy || conflicting) return;
   if (!navigator.onLine) {
-    status(cache?.dirty ? 'Offline · alterações pendentes' : 'Offline');
+    status(typeof FutebolBilling !== 'undefined' && !FutebolBilling.subscription
+      ? 'Sem internet · conecte-se para verificar seu acesso'
+      : cache?.dirty ? 'Offline · alterações pendentes' : 'Offline');
     return;
   }
   busy = true;
@@ -290,6 +341,7 @@ async function sync() {
       }
       if (billingWasUnknown || tab === 'Admin' || tab === 'Configurações') render();
     }
+    if (showProtectedCache()) return;
     const rows = await readCloud('revision,payload');
     if (rows.length !== 1) {
       mode = 'unauthorized';
@@ -308,9 +360,8 @@ async function sync() {
       try { write(privateConfigKey, privateConfig); } catch {}
     }
     if (cache && !db && privateConfig) {
-      db = normalize(clone(cache.payload));
-      cache.payload = db;
-      mode = 'ready';
+      restoreCachedGroup();
+      if (showProtectedCache()) return;
     }
     if (cache?.dirty && remote.revision !== cache.revision) {
       if (sameData(remote.payload, clone(cache.payload))) {
@@ -437,8 +488,10 @@ async function finishLogin(result, form) {
     account = data.user.id;
     cache = read(cachePrefix + account);
     lastCacheWrite = cache;
-    mode = cache ? 'ready' : 'loading';
-    db = cache ? normalize(clone(cache.payload)) : null;
+    mode = 'loading';
+    db = null;
+    privateConfig = cache?.payload?._appConfig || read(privateConfigKey);
+    restoreCachedGroup();
     if (!db) $('nav').innerHTML = '';
     status('Conectando');
     render();
@@ -450,7 +503,10 @@ async function login(event) {
   const form = event.currentTarget;
   const button = form.querySelector('button[type="submit"]');
   const fields = new FormData(form);
+  const label = button.textContent;
   button.disabled = true;
+  button.textContent = 'Entrando…';
+  status('Verificando seu acesso…');
   try {
     const client = await getNeonClient();
     const email = String(fields.get('email') || '').trim();
@@ -467,6 +523,7 @@ async function login(event) {
     status('Não foi possível entrar. Confira sua conexão e tente novamente.');
   } finally {
     button.disabled = false;
+    button.textContent = label;
   }
 }
 
@@ -606,14 +663,8 @@ async function startApp() {
   privateConfig = read(privateConfigKey);
   if (account) {
     if (cache?.payload?._appConfig) privateConfig = cache.payload._appConfig;
-    if (cache && privateConfig) {
-      const original = clone(cache.payload);
-      db = normalize(clone(cache.payload));
-      cache.payload = db;
-      cache.dirty = cache.dirty || !sameData(original, db);
-      mode = 'ready';
-      persist();
-    } else tab = 'Configurações';
+    if (restoreCachedGroup()) persist();
+    else tab = 'Configurações';
     status('Conectando');
   } else {
     db = null;
@@ -621,6 +672,13 @@ async function startApp() {
     if (!currentStatus) status('Entre para acessar seu grupo');
   }
   render();
+  if (!account && navigator.onLine && !navigator.connection?.saveData) {
+    const warm = () => {
+      if (!account && navigator.onLine && !document.hidden) void loadNeonModule().catch(() => {});
+    };
+    if ('requestIdleCallback' in window) window.requestIdleCallback(warm, { timeout: 350 });
+    else window.setTimeout(warm, 250);
+  }
   await sync();
 }
 startApp();
