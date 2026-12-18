@@ -372,6 +372,7 @@ async function sync() {
 const supportLink = '<a href="mailto:suporte@sodotarp.com.br">Suporte</a>';
 const billingLink = '<a href="mailto:cobranca@sodotarp.com.br">Cobrança</a>';
 
+
 function syncPanel() {
   const title = '<div class="card"><h2>Conta e sincronização</h2>';
   if (!account) {
@@ -393,7 +394,7 @@ function syncPanel() {
       '<form class="auth-form" onsubmit="loginWithCode(event)"><label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
       '<label>Código<input name="otp" inputmode="numeric" autocomplete="one-time-code"></label>' +
       '<button type="submit">Enviar código ou entrar</button></form></details>' +
-      '<p class="auth-note"><a href="https://sodotarp.com.br/">Voltar ao site Sodotarp</a></p></section></div>';
+      '</section></div>';
   }
   if (groupRegistrationPending) return title +
     '<h3>Novos grupos estão pausados</h3><p>Se você já usa o app e precisa de ajuda para acessar seu grupo, fale com o suporte.</p><p>' + supportLink + '</p>' +
