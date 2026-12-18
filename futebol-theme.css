@@ -210,3 +210,70 @@ body:not(.signed-out) .entry-return { display:none; }
     font-size:12px;
   }
 }
+
+/* Public sign-in only: same left-intro / right-card structure as Finance. */
+body.signed-out:has(.auth-layout) {
+  background:#111e30;
+  color:#f6f8fc;
+}
+body.signed-out:has(.auth-layout) > .app-header {
+  background:#111e30;
+  border-bottom:1px solid #4a5d72;
+  box-shadow:none;
+}
+body.signed-out:has(.auth-layout) > main {
+  width:100%;
+  max-width:1080px;
+  padding:clamp(1rem,5vw,3rem);
+}
+body.signed-out .auth-layout {
+  grid-template-columns:minmax(0,1fr) minmax(0,420px);
+  gap:clamp(1rem,5vw,4rem);
+  padding-bottom:0;
+}
+body.signed-out .auth-intro { padding:0; text-align:left; }
+body.signed-out .auth-intro h2 {
+  max-width:none;
+  font-size:clamp(1.45rem,4vw,2.75rem);
+  line-height:1.12;
+  margin:.65rem 0;
+  color:#f6f8fc;
+}
+body.signed-out .auth-intro p {
+  color:#c6d4e4;
+  line-height:1.55;
+  margin:.35rem 0 0;
+}
+body.signed-out .auth-intro .auth-kicker {
+  display:block;
+  color:#a5cdf1;
+  font-size:.78rem;
+  letter-spacing:.06em;
+}
+body.signed-out .auth-benefits { color:#d2e2f3; }
+body.signed-out .auth-layout .auth-card {
+  min-width:0;
+  width:100%;
+  color:#162a3f;
+  background:#fff;
+  border-color:#d4dfea;
+  border-radius:1.25rem;
+  padding:clamp(1rem,4vw,1.6rem);
+  box-shadow:0 16px 38px #0003;
+}
+body.signed-out .auth-card h1 { font-size:1.4rem; }
+body.signed-out .auth-card .auth-caption { margin-bottom:1rem; }
+body.signed-out .auth-layout .auth-form { gap:.75rem; }
+body.signed-out .auth-layout .auth-form input { min-height:48px; font-size:16px; }
+body.signed-out .auth-layout .auth-form button[type=submit] {
+  min-height:48px;
+  background:#1d5688;
+  color:#fff;
+  font-weight:750;
+}
+body.signed-out .auth-layout .auth-form button[type=submit]:hover { background:#17466f; }
+@media(max-width:700px){
+  body.signed-out .auth-layout { grid-template-columns:minmax(0,1fr); }
+  body.signed-out .auth-intro h2 { margin:.25rem 0; }
+  body.signed-out .auth-benefits { display:none; }
+}
