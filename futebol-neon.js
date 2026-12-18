@@ -441,6 +441,7 @@ function syncPanel() {
       '<a class="auth-forgot" href="./senha.html">Esqueci minha senha</a><button type="submit">Entrar</button></form>' +
       '<p id="loginFeedback" class="auth-feedback" role="status" aria-live="polite">' + esc(feedback) + '</p>' +
       '<p class="auth-footer">Novos cadastros estão pausados.</p>' +
+      '<div data-install-app="instalar-instrucoes-login" hidden></div>' +
       '<p class="auth-legacy">Já usava o app com código? <a href="./senha.html?modo=criar">Criar minha senha</a></p>' +
       '<details class="auth-alternative"><summary>Entrar com código por e-mail</summary><p>Você também pode entrar sem senha, usando um código de uso único.</p>' +
       '<form class="auth-form" onsubmit="loginWithCode(event)"><label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
@@ -458,7 +459,7 @@ function syncPanel() {
   if (conflicting) actions =
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
-  return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda</h2><p>Para dúvidas sobre a conta, fale com o suporte.</p></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
+  return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda</h2><p>Para dúvidas sobre a conta, fale com o suporte.</p><div data-install-app="instalar-instrucoes-ajuda" hidden></div></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
     recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p><p data-sodotarp-return hidden><a href="https://sodotarp.com.br/" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto">Voltar ao site Sodotarp</a></p></div>';
 }
 
