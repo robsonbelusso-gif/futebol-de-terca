@@ -45,15 +45,31 @@ try {
   const saved = localStorage.getItem(gamesMonthKey);
   if (saved !== null && validViewMonth(Number(saved))) gamesMonth = Number(saved);
 } catch { /* mantém Ano todo */ }
+function mayDiscardGameDraft(action) {
+  const dirty = ['gd', 'gr', 'gb'].some(key => {
+    const field = $(key);
+    return field && (field.validity.badInput || field.value !== field.defaultValue);
+  });
+  return !dirty || confirm(action + ' e descartar as alterações não salvas deste jogo?');
+}
+let gamesScoreFilter = 'all';
+function setGamesScoreFilter(value) {
+  const field = $('gamesScoreFilter');
+  if (!field || !['all','missing'].includes(value) || value === gamesScoreFilter) return;
+  if (!mayDiscardGameDraft('Mudar o filtro')) {
+    field.value = gamesScoreFilter;
+    field.focus({preventScroll:true});
+    return;
+  }
+  gamesScoreFilter = value;
+  render();
+  $('gamesScoreFilter')?.focus({preventScroll:true});
+}
 function setGamesMonth(value, id) {
   if (!/^(?:-1|[0-9]|10|11)$/.test(String(value))) return;
   const selected = Number(value);
   if (!validViewMonth(selected) || selected === gamesMonth) return;
-  const draftChanged = ['gd', 'gr', 'gb'].some(key => {
-    const field = $(key);
-    return field && (field.validity.badInput || field.value !== field.defaultValue);
-  });
-  if (draftChanged && !confirm('Trocar o período e descartar as alterações não salvas deste jogo?')) {
+  if (!mayDiscardGameDraft('Trocar o período')) {
     $('gamesMonth').value = String(gamesMonth);
     focusPeriodControl(id);
     return;
@@ -139,6 +155,9 @@ function updateNavHint() {
 }
 function selectTab(name) {
   if (!tabs.includes(name)) return;
+  if (tab === 'Jogos' && $('gd')) {
+    if (name === tab || !mayDiscardGameDraft('Sair de Jogos')) return;
+  }
   const nav = $('nav'), keepFocus = nav.contains(document.activeElement);
   const year = Y();tab = name;saveViewPreferences();render();$('year').value = year;
   const active = nav.querySelector('button[aria-current="page"]');
@@ -308,8 +327,13 @@ function formatDateBR(value) {
 function renderGames() {
   const selected = gamesMonth < 0 ? null : String(gamesMonth + 1).padStart(2,'0');
   const visibleGames = D().g.map((game,index) => ({game,index}))
-    .filter(({game}) => selected === null || game[0].slice(5,7) === selected);
-  return '<div class="card">' + renderPeriodPicker('gamesMonth',true) + '</div>' +
+    .filter(({game}) => selected === null || game[0].slice(5,7) === selected)
+    .filter(({game}) => gamesScoreFilter === 'all' || !playedGame(game));
+  const scoreFilter = '<label class="team-hint" for="gamesScoreFilter">Placar</label> ' +
+    '<select id="gamesScoreFilter" onchange="setGamesScoreFilter(this.value)">' +
+    '<option value="all"' + (gamesScoreFilter === 'all' ? ' selected' : '') + '>Todos os jogos</option>' +
+    '<option value="missing"' + (gamesScoreFilter === 'missing' ? ' selected' : '') + '>Sem placar</option></select>';
+  return '<div class="card">' + renderPeriodPicker('gamesMonth',true) + scoreFilter + '</div>' +
     '<div class="card"><div class="games-season-toolbar"><button type="button" class="primary-button" onclick="gameForm(-1,this)">+ Jogo</button>' +
     '<label class="season-toggle"><input type="checkbox" role="switch" aria-label="Temporada encerrada" ' + (D().seasonEnded === true ? 'checked ' : '') +
     'onchange="setSeasonEnded(this.checked)"><span>Temporada encerrada<small>Marque para mostrar o campeão no Resumo.</small></span></label></div>' +
@@ -320,7 +344,8 @@ function renderGames() {
       '<button type="button" aria-label="Excluir jogo de ' + esc(formatDateBR(game[0])) +
       '" onclick="deleteGame(' + index + ')">Excluir</button></div>'
     ]), 'games-table') : '<p class="card" role="status">' +
-      (selected === null ? 'Nenhum jogo cadastrado neste exercício.' : 'Nenhum jogo em ' + periodMonthNames[gamesMonth] + ' de ' + Y() + '.') + '</p>');
+      (gamesScoreFilter === 'missing' ? 'Nenhum jogo sem placar neste período.' :
+        selected === null ? 'Nenhum jogo cadastrado neste exercício.' : 'Nenhum jogo em ' + periodMonthNames[gamesMonth] + ' de ' + Y() + '.') + '</p>');
 }
 
 function deleteGame(index) {
@@ -546,3 +571,4 @@ function grillDelete(index) {
   }
 }
 </script><script src="futebol-times.js?v=20261214-times2" defer></script><script src="futebol-billing.js?v=20261218-sync1" defer></script><script src="futebol-neon.js?v=20261218-teste-gratis1" defer></script></body></html>
+
