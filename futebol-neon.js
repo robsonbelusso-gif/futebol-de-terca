@@ -323,6 +323,7 @@ function showRemote(remote) {
 async function sync() {
   if (!account || busy || conflicting) return;
   if (!navigator.onLine) {
+    if (showProtectedCache()) return;
     status(typeof FutebolBilling !== 'undefined' && !FutebolBilling.subscription
       ? 'Sem internet · conecte-se para verificar seu acesso'
       : cache?.dirty ? 'Offline · alterações pendentes' : 'Offline');
@@ -686,7 +687,9 @@ window.addEventListener('online', sync);
 window.addEventListener('storage', event => {
   if (account && event.key === cachePrefix + account && !cache?.dirty) sync();
 });
-window.addEventListener('offline', () => status(cache?.dirty ? 'Offline · alterações pendentes' : 'Offline'));
+window.addEventListener('offline', () => {
+  if (!showProtectedCache()) status(cache?.dirty ? 'Offline · alterações pendentes' : 'Offline');
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 setInterval(() => { if (!document.hidden) sync(); }, 15000);
 
