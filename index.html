@@ -4,7 +4,8 @@
 let gameFormTrigger;
 function gameForm(i, trigger) {
   gameFormTrigger = trigger;
-  const year = Y(), g = D().g[i] || [year + '-01-01',null,null];
+  const year = Y(), defaultMonth = gamesMonth >= 0 ? gamesMonth + 1 : 1;
+  const g = D().g[i] || [year + '-' + String(defaultMonth).padStart(2,'0') + '-01',null,null];
   const date = '<label for="gd">Data do jogo (dia/mês/ano)<input id="gd" type="date" value="' + esc(g[0]) + '" min="' + year + '-01-01" max="' + year + '-12-31"></label>';
   const score = (id,color,value) => '<label for="' + id + '">' + esc(teamName(color)) + '<input id="' + id + '" type="number" min="0" inputmode="numeric" value="' + esc(value ?? '') + '"></label>';
   $('gameForm').innerHTML = '<div class="game-form-fields">' + date + '<div class="game-score-fields">' +
@@ -25,17 +26,40 @@ function saveGame(i){let date=$('gd').value,r=$('gr').value,b=$('gb').value;if(!
 
 function validViewMonth(value) { return Number.isInteger(value) && value >= -1 && value <= 11; }
 const periodMonthNames = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-function viewMonthOptions() {
-  const year = Y();
-  return '<option value="-1" ' + (month === -1 ? 'selected' : '') + '>Ano todo · ' + year + '</option>' +
-    periodMonthNames.map((name,index) => '<option value="' + index + '" ' +
-      (index === month ? 'selected' : '') + '>' + name + ' · ' + year + '</option>').join('');
+const gamesMonthKey = 'futebol-jogos-periodo-v1';
+let gamesMonth = -1;
+try {
+  const saved = localStorage.getItem(gamesMonthKey);
+  if (saved !== null && validViewMonth(Number(saved))) gamesMonth = Number(saved);
+} catch { /* mantém Ano todo */ }
+function setGamesMonth(value, id) {
+  if (!/^(?:-1|[0-9]|10|11)$/.test(String(value))) return;
+  const selected = Number(value);
+  if (!validViewMonth(selected)) return;
+  gamesMonth = selected;
+  try { localStorage.setItem(gamesMonthKey,String(selected)); } catch {}
+  render();
+  focusPeriodControl(id);
 }
-function periodTarget(step) {
-  if (month === -1) return null;
-  const calendar = new Date(Date.UTC(Number(Y()), month + step, 1));
+function stepGamesPeriod(step, id) {
+  const next = periodTarget(step,gamesMonth,true);
+  if (next) setGamesMonth(next.month,id);
+}
+function currentGamesPeriod(id) {
+  const target = periodNow();
+  if (target?.year === Y()) setGamesMonth(target.month,id);
+}
+function viewMonthOptions(selected = month) {
+  const year = Y();
+  return '<option value="-1" ' + (selected === -1 ? 'selected' : '') + '>Ano todo · ' + year + '</option>' +
+    periodMonthNames.map((name,index) => '<option value="' + index + '" ' +
+      (index === selected ? 'selected' : '') + '>' + name + ' · ' + year + '</option>').join('');
+}
+function periodTarget(step, selected = month, withinYear = false) {
+  if (selected === -1) return null;
+  const calendar = new Date(Date.UTC(Number(Y()), selected + step, 1));
   const year = String(calendar.getUTCFullYear());
-  if (!Array.from($('year').options).some(option => option.value === year)) return null;
+  if ((withinYear && Y() !== year) || !Array.from($('year').options).some(option => option.value === year)) return null;
   return {year, month:calendar.getUTCMonth()};
 }
 function periodNow() {
@@ -56,18 +80,22 @@ function applyPeriod(target, id) {
 }
 function stepPeriod(step,id) { applyPeriod(periodTarget(step),id); }
 function currentPeriod(id) { applyPeriod(periodNow(),id); }
-function renderPeriodPicker(id) {
+function renderPeriodPicker(id, games = false) {
+  const selected = games ? gamesMonth : month;
   const btn = (part,label,visible,action,enabled) => '<button type="button" id="' + id + part +
     '" class="period-picker-step" aria-label="' + label + '" ' + (enabled ? '' : 'disabled ') +
     'onclick="' + action + '">' + visible + '</button>';
-  const prev = btn('Prev','Mês anterior','‹',"stepPeriod(-1,this.id)",!!periodTarget(-1));
-  const next = btn('Next','Próximo mês','›',"stepPeriod(1,this.id)",!!periodTarget(1));
+  const step = games ? 'stepGamesPeriod' : 'stepPeriod';
+  const prev = btn('Prev','Mês anterior','‹',step + '(-1,this.id)',!!periodTarget(-1,selected,games));
+  const next = btn('Next','Próximo mês','›',step + '(1,this.id)',!!periodTarget(1,selected,games));
   const now = periodNow();
+  const current = games ? 'currentGamesPeriod' : 'currentPeriod';
+  const set = games ? 'setGamesMonth(this.value,this.id)' : 'setViewMonth(this.value);focusPeriodControl(this.id)';
   return '<div class="period-picker"><label for="' + id + '">Período</label>' +
     '<div class="period-picker-controls">' + prev + '<select id="' + id +
-    '" onchange="setViewMonth(this.value);focusPeriodControl(this.id)">' + viewMonthOptions() + '</select>' + next +
-    (now ? '<button type="button" class="period-picker-current" id="' + id +
-     'Current" onclick="currentPeriod(this.id)">Mês atual</button>' : '') + '</div></div>';
+    '" onchange="' + set + '">' + viewMonthOptions(selected) + '</select>' + next +
+    (now && (!games || now.year === Y()) ? '<button type="button" class="period-picker-current" id="' + id +
+     'Current" onclick="' + current + '(this.id)">Mês atual</button>' : '') + '</div></div>';
 }
 function saveViewPreferences() {
   try { localStorage.setItem('futebol-view-preferences-v1',JSON.stringify({year:Y(),month})); } catch {}
@@ -256,16 +284,21 @@ function formatDateBR(value) {
 }
 
 function renderGames() {
-  return '<div class="card"><div class="games-season-toolbar"><button type="button" class="primary-button" onclick="gameForm(-1,this)">+ Jogo</button>' +
+  const selected = gamesMonth < 0 ? null : String(gamesMonth + 1).padStart(2,'0');
+  const visibleGames = D().g.map((game,index) => ({game,index}))
+    .filter(({game}) => selected === null || game[0].slice(5,7) === selected);
+  return '<div class="card">' + renderPeriodPicker('gamesMonth',true) + '</div>' +
+    '<div class="card"><div class="games-season-toolbar"><button type="button" class="primary-button" onclick="gameForm(-1,this)">+ Jogo</button>' +
     '<label class="season-toggle"><input type="checkbox" role="switch" aria-label="Temporada encerrada" ' + (D().seasonEnded === true ? 'checked ' : '') +
     'onchange="setSeasonEnded(this.checked)"><span>Temporada encerrada<small>Marque para mostrar o campeão no Resumo.</small></span></label></div>' +
     '<p class="team-hint">O encerramento considera somente jogos com placar. Desmarque para voltar à temporada em andamento.</p><div id="gameForm"></div></div>' +
-    table(['Data', esc(teamName('🔴')), esc(teamName('🔵')), 'Ações'], D().g.map((game, index) => [
+    (visibleGames.length ? table(['Data', esc(teamName('🔴')), esc(teamName('🔵')), 'Ações'], visibleGames.map(({game,index}) => [
       esc(formatDateBR(game[0])), esc(game[1] ?? '-'), esc(game[2] ?? '-'),
       '<div class="game-actions"><button type="button" onclick="gameForm(' + index + ',this)">Editar / Placar</button>' +
       '<button type="button" aria-label="Excluir jogo de ' + esc(formatDateBR(game[0])) +
       '" onclick="deleteGame(' + index + ')">Excluir</button></div>'
-    ]), 'games-table');
+    ]), 'games-table') : '<p class="card" role="status">' +
+      (selected === null ? 'Nenhum jogo cadastrado neste exercício.' : 'Nenhum jogo em ' + periodMonthNames[gamesMonth] + ' de ' + Y() + '.') + '</p>');
 }
 
 function deleteGame(index) {
