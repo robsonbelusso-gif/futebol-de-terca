@@ -48,7 +48,16 @@ try {
 function setGamesMonth(value, id) {
   if (!/^(?:-1|[0-9]|10|11)$/.test(String(value))) return;
   const selected = Number(value);
-  if (!validViewMonth(selected)) return;
+  if (!validViewMonth(selected) || selected === gamesMonth) return;
+  const draftChanged = ['gd', 'gr', 'gb'].some(key => {
+    const field = $(key);
+    return field && (field.validity.badInput || field.value !== field.defaultValue);
+  });
+  if (draftChanged && !confirm('Trocar o período e descartar as alterações não salvas deste jogo?')) {
+    $('gamesMonth').value = String(gamesMonth);
+    focusPeriodControl(id);
+    return;
+  }
   gamesMonth = selected;
   try { localStorage.setItem(gamesMonthKey,String(selected)); } catch {}
   render();
