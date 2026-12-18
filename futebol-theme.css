@@ -164,3 +164,16 @@ tbody tr:hover{background:#fbfcfe}
 /* Conserve a área de selecionar um backup dentro do cartão em telas estreitas. */
 .backup-card label{display:grid;gap:6px;min-width:0;margin-top:12px}
 .backup-card input[type=file]{width:100%;max-width:100%;min-width:0}
+
+/* Entrada pública; mantém intactos os estilos da área autenticada. */
+.signed-out { background: radial-gradient(ellipse at 8% 12%, #e0edf8, transparent 42rem), #f5f8fc; }
+.signed-out .app-header { justify-content:space-between; align-items:center; }
+.signed-out .header-controls { flex:1 0 auto; }
+.signed-out .entry-return { display:inline-flex; align-items:center; min-height:44px; color:#f1f6fd; text-underline-offset:.23em; font-size:.9rem; }
+body:not(.signed-out) .entry-return { display:none; }
+.signed-out .auth-layout { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:clamp(1rem,5vw,3.25rem); }
+.signed-out .auth-intro h2 { letter-spacing:-.035em; }
+.signed-out .auth-card { border:1px solid #ccd9e6; border-radius:1.25rem; min-width:0; box-shadow:0 18px 42px #14283e16; }
+.signed-out .auth-forgot,.signed-out .auth-alternative summary { min-height:44px; align-content:center; }
+.signed-out .entry-return:focus-visible,.signed-out .auth-layout :focus-visible { outline:3px solid #3b85cb; outline-offset:3px; }
+@media(max-width:660px){.signed-out .auth-layout{grid-template-columns:minmax(0,1fr)}.signed-out .app-header{gap:2px 12px}.signed-out .header-controls{flex:0 0 auto}}
