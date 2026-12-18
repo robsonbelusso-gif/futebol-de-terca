@@ -30,7 +30,7 @@ test('exemption remains effective and expired UI cannot solicit a Pix', () => {
   a.doesNotMatch(nodes.out.innerHTML,/Já paguei|Copiar chave Pix|R\$ 19,99/);
 });
 test('cached PWA fetches the new assets',()=> {
-  for (const asset of ['futebol-neon.js?v=20261217-pausa1','futebol-billing.js?v=20261217-pausa1']) {
+  for (const asset of ['futebol-neon.js?v=20261217-site-nav1','futebol-billing.js?v=20261217-pausa1']) {
     a.ok(read('index.html').includes(asset)); a.ok(read('futebol-worker.js').includes(asset));
   }
 });

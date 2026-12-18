@@ -393,7 +393,7 @@ function syncPanel() {
       '<form class="auth-form" onsubmit="loginWithCode(event)"><label>E-mail<input name="email" type="email" autocomplete="username" required></label>' +
       '<label>Código<input name="otp" inputmode="numeric" autocomplete="one-time-code"></label>' +
       '<button type="submit">Enviar código ou entrar</button></form></details>' +
-      '<p class="auth-note">Organizado no computador. Sempre à mão no celular.</p></section></div>';
+      '<p class="auth-note"><a href="https://sodotarp.com.br/">Voltar ao site Sodotarp</a></p></section></div>';
   }
   if (groupRegistrationPending) return title +
     '<h3>Novos grupos estão pausados</h3><p>Se você já usa o app e precisa de ajuda para acessar seu grupo, fale com o suporte.</p><p>' + supportLink + '</p>' +
@@ -406,7 +406,7 @@ function syncPanel() {
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
   return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda</h2><p>Para dúvidas sobre a conta, fale com o suporte.</p></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
-    recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p></div>';
+    recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p><p><a href="https://sodotarp.com.br/" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto">Voltar ao site Sodotarp</a></p></div>';
 }
 
 function togglePassword(button) {
