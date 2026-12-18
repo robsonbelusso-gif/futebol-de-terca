@@ -76,7 +76,7 @@ const FutebolBilling = {
   panel() {
     const s = this.subscription;
     if (!account) return '';
-    if (!s) return '<section class="card"><h2>Verificação de acesso</h2><p role="status">' +
+    if (!s) return '<section class="card"><h2>Verificação de acesso</h2><p id="accessFeedback" role="status">' +
       esc(currentStatus || 'Conectando…') + '</p><button type="button" onclick="sync()">Tentar novamente</button></section>';
     if (!s.registered && !s.exempt) return '';
     let html = '<section class="card billing-panel"><h2>Assinatura do aplicativo</h2><p><strong>' + esc(this.status(s)) + '</strong></p>';
