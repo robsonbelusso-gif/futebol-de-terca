@@ -441,6 +441,7 @@ function syncPanel() {
       '<a class="auth-forgot" href="./senha.html">Esqueci minha senha</a><button type="submit">Entrar</button></form>' +
       '<p id="loginFeedback" class="auth-feedback" role="status" aria-live="polite">' + esc(feedback) + '</p>' +
       '<p class="auth-footer">Novos cadastros estão pausados.</p>' +
+      '<section class="trial-request" aria-label="Teste grátis"><a href="https://sodotarp.com.br/teste-gratis?app=futebol" aria-describedby="trial-request-note">Solicitar teste grátis de 30 dias</a><p id="trial-request-note">Pedido sujeito à aprovação, sem cobrança.</p></section>' +
       '<div data-install-app="instalar-instrucoes-login" hidden></div>' +
       '<p class="auth-legacy">Já usava o app com código? <a href="./senha.html?modo=criar">Criar minha senha</a></p>' +
       '<details class="auth-alternative"><summary>Entrar com código por e-mail</summary><p>Você também pode entrar sem senha, usando um código de uso único.</p>' +
