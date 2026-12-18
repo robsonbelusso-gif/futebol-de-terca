@@ -177,3 +177,36 @@ body:not(.signed-out) .entry-return { display:none; }
 .signed-out .auth-forgot,.signed-out .auth-alternative summary { min-height:44px; align-content:center; }
 .signed-out .entry-return:focus-visible,.signed-out .auth-layout :focus-visible { outline:3px solid #3b85cb; outline-offset:3px; }
 @media(max-width:660px){.signed-out .auth-layout{grid-template-columns:minmax(0,1fr)}.signed-out .app-header{gap:2px 12px}.signed-out .header-controls{flex:0 0 auto}}
+
+/* Keep ordinary words, dates and values readable in the narrow tables. */
+@media(max-width:480px){
+  .games-table th,.payables-table th,.annual-monthly th{
+    text-transform:none;
+    letter-spacing:normal;
+    overflow-wrap:normal;
+    font-size:12px;
+  }
+  .games-table th:nth-child(1){width:27%}
+  .games-table th:nth-child(2){width:24%}
+  .games-table th:nth-child(3){width:15%}
+  .games-table th:nth-child(4){width:34%}
+  .games-table td:first-child,.payables-table td:first-child,
+  .payables-table td:nth-child(2),.annual-monthly td:nth-child(2){
+    white-space:nowrap;
+    overflow-wrap:normal;
+    font-variant-numeric:tabular-nums;
+    font-size:12px;
+  }
+  .games-table th:nth-child(2),.games-table th:nth-child(3){
+    overflow-wrap:break-word;
+  }
+  .payables-table th:nth-child(1){width:24%}
+  .payables-table th:nth-child(2){width:22%}
+  .payables-table th:nth-child(3){width:23%}
+  .payables-table th:nth-child(4){width:31%}
+  .payables-table td:nth-child(3){font-size:12px;overflow-wrap:normal}
+  .payables-table button{
+    overflow-wrap:normal;
+    font-size:12px;
+  }
+}
