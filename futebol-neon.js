@@ -407,7 +407,7 @@ function syncPanel() {
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
   return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda</h2><p>Para dúvidas sobre a conta, fale com o suporte.</p></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
-    recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p><p><a href="https://sodotarp.com.br/" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto">Voltar ao site Sodotarp</a></p></div>';
+    recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p><p data-sodotarp-return hidden><a href="https://sodotarp.com.br/" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto">Voltar ao site Sodotarp</a></p></div>';
 }
 
 function togglePassword(button) {
