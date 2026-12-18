@@ -212,7 +212,7 @@ body:not(.signed-out) .entry-return { display:none; }
 }
 
 
-/* One shared month control for Financeiro and Mensalidades. */
+/* Shared month control for Financeiro, Mensalidades and Jogos. */
 .period-picker { display:grid; gap:.35rem; }
 .period-picker > label { font-weight:700; font-size:.9rem; }
 .period-picker-controls {
@@ -230,10 +230,13 @@ body:not(.signed-out) .entry-return { display:none; }
 .period-picker-step { min-width:44px; font-size:1.25rem; line-height:1; }
 .period-picker-step:disabled { opacity:.48; cursor:default; }
 .period-picker-controls :focus-visible { outline:2px solid #215d94; outline-offset:2px; }
-@media(max-width:390px) {
+@media(max-width:560px) {
   .period-picker-controls { grid-template-columns:44px minmax(0,1fr) 44px; }
-  .period-picker-current { grid-column:2; justify-self:start; }
+  .period-picker-controls > select { padding-inline-start:.5rem; }
+  .period-picker-current { grid-column:1/-1; justify-self:start; }
 }
+.games-score-filter { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; margin-top:.75rem; }
+.games-score-filter select { max-width:100%; min-height:44px; }
 
 /* Public sign-in only: same left-intro / right-card structure as Finance. */
 body.signed-out:has(.auth-layout) {
