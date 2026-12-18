@@ -390,6 +390,47 @@ function monthlyRow(player, index) {
   return [esc(player.t) + ' ' + esc(player.n), creditLabel(player, Y(), month) || monthlyRecord(label), action];
 }
 
+function monthlyCollectionRows(rows) {
+  return rows.map(({player}) => ({
+    name: String(player.n ?? '').replace(/\s+/g, ' ').trim() || 'Sem nome',
+    amount: typeof player.v === 'number' && Number.isFinite(player.v) && player.v > 0 ? player.v : null
+  }));
+}
+
+function monthlyCollectionAmount(row) {
+  return row.amount === null ? 'Valor a confirmar' : money(row.amount);
+}
+
+function renderMonthlyCollection(rows) {
+  const collection = monthlyCollectionRows(rows);
+  if (!collection.length) return '';
+  const period = periodMonthNames[month] + ' de ' + Y();
+  const list = collection.map(row => '<li>' + esc(row.name) + ' · ' + esc(monthlyCollectionAmount(row)) + '</li>').join('');
+  const summary = ['Mensalidades pendentes — ' + period, 'Valores de referência do cadastro, não confirmação de atraso.',
+    ...collection.map(row => row.name + ' — ' + monthlyCollectionAmount(row))].join('\n');
+  return '<details class="card"><summary>Resumo para cobrança (' + collection.length + ')</summary>' +
+    '<h4>' + esc(period) + '</h4><p><small>Valores de referência do cadastro. Pendente não significa atrasado.</small></p><ul>' + list + '</ul>' +
+    '<button type="button" onclick="copyMonthlyCollection(this)">Copiar resumo</button>' +
+    '<textarea aria-label="Texto do resumo para copiar" readonly hidden>' + esc(summary) + '</textarea>' +
+    '<p role="status"></p></details>';
+}
+
+async function copyMonthlyCollection(button) {
+  const panel = button.closest('details'), box = panel?.querySelector('textarea'), feedback = panel?.querySelector('[role="status"]');
+  if (!box || !feedback) return;
+  try {
+    await navigator.clipboard.writeText(box.value);
+    if (!panel.isConnected) return;
+    box.hidden = true;
+    feedback.textContent = 'Resumo copiado. Nenhuma mensagem foi enviada.';
+  } catch {
+    if (!panel.isConnected) return;
+    box.hidden = false;
+    box.focus(); box.select(); box.setSelectionRange(0, box.value.length);
+    feedback.textContent = 'Não foi possível copiar automaticamente. Use Copiar no menu do aparelho.';
+  }
+}
+
 function renderMonthly() {
   const players = D().p;
   const sections = [
@@ -406,6 +447,7 @@ function renderMonthly() {
     if (key === 'scheduled' && !rows.length) continue;
     html += '<section class="monthly-section" aria-labelledby="monthly-' + key + '"><h3 id="monthly-' + key + '">' +
       title + ' <span class="monthly-count">(' + rows.length + ')</span></h3>' +
+      (key === 'pending' ? renderMonthlyCollection(rows) : '') +
       (rows.length ? table(['Jogador', 'Registro', 'Ação'], rows.map(({ player, index }) => monthlyRow(player, index)), 'monthly-table')
         : '<p class="monthly-empty">Nenhum jogador nesta lista.</p>') + '</section>';
   }
