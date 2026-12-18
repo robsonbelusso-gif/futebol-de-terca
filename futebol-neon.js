@@ -201,6 +201,29 @@ function status(message) {
   if (accessFeedback) accessFeedback.textContent = message;
 }
 
+function hasCurrentLocalCopy() {
+  if (!account || !cache?.payload) return false;
+  const local = read(cachePrefix + account);
+  return !!local?.payload && sameData(local.payload, cache.payload);
+}
+
+function waitingToSync() {
+  return navigator.onLine
+    ? 'Salvo neste aparelho · aguardando sincronização'
+    : 'Salvo neste aparelho · sem internet para sincronizar';
+}
+
+function showOfflineStatus() {
+  if (!account || showProtectedCache() || conflicting || mode === 'migration' || mode === 'unauthorized') return;
+  if (typeof FutebolBilling !== 'undefined' && !FutebolBilling.subscription) {
+    status('Sem internet · conecte-se para verificar seu acesso');
+  } else if (cache?.dirty) {
+    status(hasCurrentLocalCopy() ? waitingToSync() : 'Sem internet · alterações não confirmadas neste aparelho');
+  } else {
+    status(db && hasCurrentLocalCopy() ? 'Sem internet · exibindo a cópia deste aparelho' : 'Sem internet');
+  }
+}
+
 function restoreCachedGroup() {
   if (!cache || !privateConfig) return false;
   const previousConfig = privateConfig, previousInitial = initial;
@@ -277,7 +300,7 @@ function save() {
   }
   cache.payload = db;
   cache.dirty = true;
-  if (persist()) status(navigator.onLine ? 'Alterações pendentes' : 'Offline · alterações salvas neste aparelho');
+  if (persist()) status(waitingToSync());
   clearTimeout(timer);
   timer = setTimeout(sync, 450);
 }
@@ -316,17 +339,14 @@ function showRemote(remote) {
   const normalized = !sameData(db, received);
   cache.payload = db;
   cache.dirty = normalized;
-  if (persist()) status(normalized ? 'Atualização local pendente' : 'Sincronizado');
+  if (persist()) status(normalized ? waitingToSync() : 'Sincronizado com o servidor');
   render();
 }
 
 async function sync() {
   if (!account || busy || conflicting) return;
   if (!navigator.onLine) {
-    if (showProtectedCache()) return;
-    status(typeof FutebolBilling !== 'undefined' && !FutebolBilling.subscription
-      ? 'Sem internet · conecte-se para verificar seu acesso'
-      : cache?.dirty ? 'Offline · alterações pendentes' : 'Offline');
+    showOfflineStatus();
     return;
   }
   busy = true;
@@ -387,7 +407,7 @@ async function sync() {
       cache.revision = revision;
       cache.dirty = !sameData(clone(cache.payload), snapshot);
       mode = 'ready';
-      if (persist()) status(cache.dirty ? 'Alterações pendentes' : 'Sincronizado');
+      if (persist()) status(cache.dirty ? waitingToSync() : 'Sincronizado com o servidor');
       if (tab === 'Configurações') render();
     } else if (remote.revision === 0) {
       if (mode !== 'migration') {
@@ -401,8 +421,9 @@ async function sync() {
     } else if (cache?.revision !== remote.revision || mode !== 'ready') {
       if (mode !== 'ready' || (!document.querySelector('#gameForm:not(:empty), #fineForm:not(:empty), #grillForm:not(:empty), #teamPositionPicker') &&
           !document.activeElement?.matches('input, select, textarea'))) showRemote(remote);
+      else status('Atualização disponível no servidor · finalize a edição');
     } else {
-      status('Sincronizado');
+      status('Sincronizado com o servidor');
     }
   } catch (error) {
     refreshAdminAfterSync = false;
@@ -410,9 +431,16 @@ async function sync() {
       if (!cache?.dirty || persist()) resetLocalSession('Sua sessão expirou. Entre novamente.');
       else render();
     } else {
-      status(Number(error.httpStatus) === 403
-        ? 'Não foi possível validar o acesso desta conta · tente novamente'
-        : 'Sincronização indisponível · tentando novamente');
+      if (Number(error.httpStatus) === 403) {
+        status('Não foi possível validar o acesso desta conta · tente novamente');
+      } else if (!navigator.onLine) {
+        showOfflineStatus();
+      } else {
+        const localCopy = hasCurrentLocalCopy();
+        status(cache?.dirty
+          ? localCopy ? 'Salvo neste aparelho · falha na sincronização' : 'Falha na sincronização · alterações não confirmadas neste aparelho'
+          : db && localCopy ? 'Falha na sincronização · exibindo a cópia deste aparelho' : 'Não foi possível conectar ao servidor');
+      }
       if (typeof FutebolBilling !== 'undefined' && !FutebolBilling.subscription) render();
     }
   } finally {
@@ -687,14 +715,17 @@ async function startApp() {
 startApp();
 window.addEventListener('online', sync);
 window.addEventListener('storage', event => {
-  if (account && event.key === cachePrefix + account && !cache?.dirty) sync();
+  if (!account || event.key !== cachePrefix + account) return;
+  if (!cache?.dirty) sync();
+  else if (mode === 'ready' && !conflicting && !hasCurrentLocalCopy()) {
+    status('Outra aba mudou a cópia deste aparelho · alterações ainda não sincronizadas');
+  }
 });
-window.addEventListener('offline', () => {
-  if (!showProtectedCache()) status(cache?.dirty ? 'Offline · alterações pendentes' : 'Offline');
-});
+window.addEventListener('offline', showOfflineStatus);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 setInterval(() => { if (!document.hidden) sync(); }, 15000);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('./futebol-worker.js').catch(() => {});
 }
+
