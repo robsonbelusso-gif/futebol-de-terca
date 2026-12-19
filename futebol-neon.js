@@ -185,6 +185,20 @@ let account = session?.user?.id || null;
 let cache = account ? read(cachePrefix + account) : null;
 let mode = account ? 'loading' : 'local';
 let currentStatus = '';
+let lastVerifiedSync = null;
+const lastSyncKey = () => cachePrefix + account + ':ultima-sincronizacao';
+function verifiedSyncLabel() {
+  const time = lastVerifiedSync ?? (account ? read(lastSyncKey()) : null);
+  if (!account || !Number.isFinite(time) || time < 0 || time > Date.now()) return 'Ainda não confirmada neste aparelho.';
+  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(time);
+}
+function markVerifiedSync() {
+  if (!account || !cache?.payload || cache.dirty || mode !== 'ready') return;
+  lastVerifiedSync = Date.now();
+  try { write(lastSyncKey(), lastVerifiedSync); } catch {}
+  const detail = $('lastVerifiedSync');
+  if (detail) detail.textContent = verifiedSyncLabel();
+}
 let timer;
 let busy = false;
 let conflicting = false;
@@ -339,7 +353,10 @@ function showRemote(remote) {
   const normalized = !sameData(db, received);
   cache.payload = db;
   cache.dirty = normalized;
-  if (persist()) status(normalized ? waitingToSync() : 'Sincronizado com o servidor');
+  if (persist()) {
+    if (!normalized) markVerifiedSync();
+    status(normalized ? waitingToSync() : 'Sincronizado com o servidor');
+  }
   render();
 }
 
@@ -407,7 +424,10 @@ async function sync() {
       cache.revision = revision;
       cache.dirty = !sameData(clone(cache.payload), snapshot);
       mode = 'ready';
-      if (persist()) status(cache.dirty ? waitingToSync() : 'Sincronizado com o servidor');
+      if (persist()) {
+        if (!cache.dirty) markVerifiedSync();
+        status(cache.dirty ? waitingToSync() : 'Sincronizado com o servidor');
+      }
       if (tab === 'Configurações') render();
     } else if (remote.revision === 0) {
       if (mode !== 'migration') {
@@ -423,6 +443,7 @@ async function sync() {
           !document.activeElement?.matches('input, select, textarea'))) showRemote(remote);
       else status('Atualização disponível no servidor · finalize a edição');
     } else {
+      markVerifiedSync();
       status('Sincronizado com o servidor');
     }
   } catch (error) {
@@ -488,7 +509,7 @@ function syncPanel() {
   if (conflicting) actions =
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
-  return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda</h2><p>Para dúvidas sobre a conta, fale com o suporte.</p><div data-install-app="instalar-instrucoes-ajuda" hidden></div></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p>' + actions +
+  return (typeof FutebolBilling !== 'undefined' ? FutebolBilling.panel() : '') + '<div class="card"><h2>Ajuda</h2><p>Para dúvidas sobre a conta, fale com o suporte.</p><div data-install-app="instalar-instrucoes-ajuda" hidden></div></div>' + title + '<p>' + esc(session?.user?.email || '') + '</p><p>Última sincronização confirmada: <span id="lastVerifiedSync">' + esc(verifiedSyncLabel()) + '</span></p>' + actions +
     recoveryLinks() + '<p><a href="./senha.html">Criar ou alterar senha</a></p><p>' + supportLink + ' · ' + billingLink + '</p><p data-sodotarp-return hidden><a href="https://sodotarp.com.br/" target="_blank" rel="noopener noreferrer" aria-label="Voltar ao site Sodotarp (abre em nova aba)" title="Abre em nova aba; o aplicativo fica aberto">Voltar ao site Sodotarp</a></p></div>';
 }
 
@@ -603,6 +624,7 @@ function resetLocalSession(message) {
   try { localStorage.removeItem(sessionKey); } catch {}
   if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
   session = account = cache = null;
+  lastVerifiedSync = null;
   conflicting = false;
   groupRegistrationPending = false;
   lastCacheWrite = null;
