@@ -21,7 +21,7 @@ let page = read('index.html').replace(/<link\b[^>]*>/g, tag => {
   scripts.push(source);
   return '';
 }).replace(/<meta property="og:[^>]+>/g,'');
-const fixture = '<script>' + mockClientSource() + '\nconst fixtureClient = newFixtureClient();\n' + `
+const fixture = '<script>const fixtureClient = (() => {' + mockClientSource() + '\nreturn newFixtureClient();})();\n' + `
   try {
     localStorage.setItem('app-futebol-prod-session-v1', JSON.stringify(${JSON.stringify(account)}));
     localStorage.removeItem('app-futebol-prod-cache-v1:futebol-fixture-a');
