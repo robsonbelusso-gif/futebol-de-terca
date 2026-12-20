@@ -92,15 +92,24 @@ const FutebolBilling = {
     const rows = data.users.map(user => {
       const payment = user.payment;
       const pending = payment?.status === 'pending';
-      const buttons = pending ? '<button ' + (this.working ? 'disabled' : '') + ' onclick="FutebolBilling.review(\'' + esc(payment.id) + '\',true)">Liberar acesso</button> <button ' + (this.working ? 'disabled' : '') + ' onclick="FutebolBilling.review(\'' + esc(payment.id) + '\',false)">Não localizado</button>' : '';
+      const buttonAttrs = ' type="button" data-payment-id="' + esc(payment?.id ?? '') + '"' + (this.working ? ' disabled' : '');
+      const buttons = pending ? '<div class="billing-review-actions"><button' + buttonAttrs + ' onclick="FutebolBilling.review(this.dataset.paymentId,true)">Liberar acesso</button> <button' + buttonAttrs + ' onclick="FutebolBilling.review(this.dataset.paymentId,false)">Não localizado</button></div>' : '';
       const paymentLabel = pending ? 'Pix informado · aguarda conferência' : payment?.status === 'confirmed' ? 'Pix confirmado' : payment?.status === 'rejected' ? 'Pix não localizado' : 'Nenhum Pix informado';
-      const detail = '<details><summary>Ver usuário</summary><p>' + esc(paymentLabel) + '</p>' + (buttons || '<p>Nenhum pagamento pendente para liberar.</p>') + '</details>';
-      return [esc(user.email) + (user.new_user ? '<br><strong>Novo cadastro</strong>' : '') + '<br><small>' + (user.verified ? 'E-mail confirmado' : 'E-mail pendente') + '</small>',
-        this.date(user.created_at), esc(user.group_name || 'Ainda sem grupo'), esc(this.status(user)), this.date(user.trial_ends_at), this.date(user.paid_until),
+      const verification = user.verified ? 'E-mail confirmado' : 'E-mail pendente';
+      const group = esc(user.group_name || 'Ainda sem grupo');
+      const status = esc(this.status(user));
+      const details = [['Cadastro', this.date(user.created_at)], ['Grupo', group], ['E-mail', verification],
+        ['Fim do teste', this.date(user.trial_ends_at)], ['Pago até', this.date(user.paid_until)], ['Pix informado em', this.date(payment?.reported_at)]];
+      const metadata = '<dl class="billing-mobile-meta">' + details.map(([label,value]) => '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('') + '</dl>';
+      const detail = '<details><summary>Detalhes e conferência</summary>' + metadata + '<p>' + esc(paymentLabel) + '</p>' + (buttons || '<p>Nenhum pagamento pendente para liberar.</p>') + '</details>';
+      return ['<strong class="billing-user-email">' + esc(user.email) + '</strong>' +
+          (user.new_user ? '<br><strong>Novo cadastro</strong>' : '') + '<small class="billing-desktop-verification">' + verification + '</small>' +
+          '<div class="billing-mobile-summary"><span>' + status + '</span><span>' + esc(paymentLabel) + '</span></div>',
+        this.date(user.created_at), group, status, this.date(user.trial_ends_at), this.date(user.paid_until),
         esc(paymentLabel) + (payment ? '<br>' + this.date(payment.reported_at) : ''), detail];
     });
     return '<section class="card"><h2>Admin · Usuários</h2><p>' + data.alerts + ' alerta(s) de cadastros novos e Pix aguardando conferência.</p><p>Confira o recebimento de R$ 19,99 no seu extrato antes de confirmar. A confirmação libera mais um mês de acesso.</p><button onclick="FutebolBilling.markSeen()">Marcar cadastros como vistos</button> <button onclick="FutebolBilling.page(' + this.offset + ')">Atualizar</button><p role="status">' + esc(this.message) + '</p></section>' +
-      table(['Usuário','Cadastro','Grupo','Situação','Fim do teste','Pago até','Pagamento','Conferência'], rows, 'billing-admin') +
+      (rows.length ? table(['Usuário','Cadastro','Grupo','Situação','Fim do teste','Pago até','Pagamento','Conferência'], rows, 'billing-admin').replace('<table><thead><tr>', '<table role="table" aria-label="Usuários cadastrados"><thead role="rowgroup"><tr role="row">').replaceAll('<th>', '<th scope="col" role="columnheader">').replace('<tbody>', '<tbody role="rowgroup">').replaceAll('<tr>', '<tr role="row">').replaceAll('<td>', '<td role="cell">') : '<section class="card"><p>Nenhum usuário nesta página.</p></section>') +
       '<section class="card"><p>' + data.total + ' usuário(s)</p><button ' + (this.offset === 0 ? 'disabled' : '') + ' onclick="FutebolBilling.page(' + Math.max(0, this.offset - 100) + ')">Anterior</button> <button ' + (this.offset + 100 >= data.total ? 'disabled' : '') + ' onclick="FutebolBilling.page(' + (this.offset + 100) + ')">Próxima</button></section>';
   },
   async page(offset) {
