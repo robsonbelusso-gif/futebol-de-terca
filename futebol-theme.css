@@ -367,3 +367,26 @@ body.signed-out .auth-layout .auth-form button[type=submit]:hover { background:#
 .fines-list ul{margin:0;padding:0;list-style:none}.fine-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto minmax(0,auto);align-items:start;gap:12px;padding:12px 0;border-top:1px solid currentColor;overflow-wrap:anywhere}.fine-description{display:grid;gap:4px;min-width:0}
 .fine-badge{font-weight:700}.fine-actions{display:flex;flex-wrap:wrap;gap:8px}.fine-actions button,.fines-controls>button{min-height:44px}
 @media(max-width:680px){.fine-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}.fine-row .fine-actions{grid-column:1/-1}}
+
+/* Administração: os dados secundários ficam no mesmo painel de conferência. */
+.billing-admin .billing-user-email{overflow-wrap:anywhere}
+.billing-admin .billing-desktop-verification{display:block}
+.billing-admin .billing-mobile-summary,.billing-admin .billing-mobile-meta{display:none}
+.billing-admin summary{cursor:pointer}
+.billing-admin .billing-review-actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:760px){
+  .billing-admin{min-width:0;max-width:100%;overflow:visible}
+  .billing-admin table,.billing-admin tbody,.billing-admin tbody tr,.billing-admin tbody td{display:block;width:100%;min-width:0}
+  .billing-admin thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .billing-admin thead th:nth-child(n+2):nth-child(-n+7),.billing-admin tbody td:nth-child(n+2):nth-child(-n+7),
+  .billing-admin .billing-desktop-verification{display:none}
+  .billing-admin tbody tr+tr{border-top:1px solid currentColor}
+  .billing-admin tbody td:first-child,.billing-admin tbody td:last-child{padding:8px;text-align:left;border:0;white-space:normal}
+  .billing-admin .billing-mobile-summary{display:grid;gap:4px;margin-top:6px;overflow-wrap:anywhere}
+  .billing-admin .billing-mobile-meta{display:grid;gap:8px}
+  .billing-admin .billing-mobile-meta div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px}
+  .billing-admin .billing-mobile-meta dt{font-weight:650}
+  .billing-admin .billing-mobile-meta dd{margin:0;overflow-wrap:anywhere}
+  .billing-admin summary{min-height:44px;padding:12px 0;line-height:20px}
+  .billing-admin .billing-review-actions button{min-height:44px;max-width:100%;white-space:normal}
+}
