@@ -495,7 +495,7 @@ function syncPanel() {
       '<label>Código<input name="otp" inputmode="numeric" autocomplete="one-time-code"></label>' +
       '<button type="submit">Enviar código ou entrar</button></form></details>' +
       '<p class="auth-footer">Novos cadastros estão pausados. O acesso de novos grupos depende de aprovação.</p>' +
-      '<section class="trial-request" aria-label="Teste grátis"><a href="https://sodotarp.com.br/teste-gratis?app=futebol" aria-describedby="trial-request-note">Solicitar teste grátis de 30 dias</a><p id="trial-request-note">Pedido sujeito à aprovação, sem cobrança.</p></section>' +
+      '<section class="trial-request" aria-label="Demonstração"><a href="https://sodotarp.com.br/demonstracoes/futebol.html" aria-describedby="trial-request-note">Conhecer a demonstração</a><p id="trial-request-note">Novos pedidos de teste estão temporariamente pausados. A demonstração não exige cadastro.</p></section>' +
       '<div data-install-app="instalar-instrucoes-login" hidden></div>' +
       '</section></div>';
   }
