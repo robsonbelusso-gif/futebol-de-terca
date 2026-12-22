@@ -11,9 +11,9 @@ function app(confirmed = true) {
     if (!elements.has(id)) elements.set(id, { value: id === 'year' ? '2026' : '', innerHTML: '', addEventListener() {}, scrollIntoView() {} });
     return elements.get(id);
   };
-  const prompts = [];
+  const prompts = [], alerts = [];
   const ctx = vm.createContext({ document: { getElementById: element }, Intl,
-    localStorage: { getItem: () => null }, alert() {}, setTimeout, clearTimeout,
+    localStorage: { getItem: () => null }, alert: message => alerts.push(message), setTimeout, clearTimeout,
     confirm: message => { prompts.push(message); return confirmed; }
   });
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -29,7 +29,7 @@ function app(confirmed = true) {
     let saves=0;save=()=>saves++;
     tab='Jogos';
   `, ctx);
-  return { run: code => vm.runInContext(code, ctx), element, prompts };
+  return { run: code => vm.runInContext(code, ctx), element, prompts, alerts };
 }
 
 test('dates display day/month/year without changing ISO storage or timezone', () => {
@@ -82,14 +82,17 @@ test('pending played game removal removes only its payable and scoreboard', () =
   assert.match(a.prompts[0], /contas a pagar/);
 });
 
-test('paid game removal warns and recalculates the recorded cash expense', () => {
+test('paid game removal is blocked and preserves the recorded cash expense', () => {
   const a = app();
   a.run("D().g=[['2026-12-08',2,1,100,'2026-12-09']]");
+  const original=a.run('JSON.stringify(D().g)');
   assert.equal(a.run('totals(D())[4]'), -100);
   a.run('deleteGame(0)');
-  assert.equal(a.run('totals(D())[4]'), 0);
-  assert.match(a.prompts[0], /pagamento/);
-  assert.match(a.prompts[0], /não representa uma devolução de dinheiro/);
+  assert.equal(a.run('totals(D())[4]'), -100);
+  assert.equal(a.run('JSON.stringify(D().g)'),original);
+  assert.equal(a.run('saves'),0);
+  assert.match(a.alerts[0], /campo pago/);
+  assert.equal(a.prompts.length,0);
 });
 
 test('blocked edits and invalid indices cannot delete or prompt', () => {
