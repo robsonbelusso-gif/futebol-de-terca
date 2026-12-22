@@ -9,8 +9,14 @@ test('login and recovery stay enabled; public entry points no longer collect reg
   for (const text of ['login(event)', 'loginWithCode(event)', 'Esqueci minha senha', 'Novos cadastros estão pausados']) a.ok(login.includes(text));
   a.doesNotMatch(login,/cadastro\.html|Começar período gratuito|R\$ 19,99/);
   for (const page of ['cadastro.html','teste-cadastro/index.html']) {
-    const html=read(page); a.match(html,/Novos cadastros estão pausados/); a.doesNotMatch(html,/<form|<script/);
+    const html=read(page); a.match(html,/Novos cadastros estão pausados/); a.doesNotMatch(html,/<form\b|<input\b|<textarea\b|<select\b|\bonsubmit\s*=|\bonclick\s*=/i);
+    const scripts=Array.from(html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi));
+    for(const script of scripts){a.match(script[1],/\bsrc=["']\.\/origem-site\.js\?v=1["']/);a.equal(script[2].trim(),'');}
+    a.equal(scripts.length,page==='cadastro.html'?1:0);
   }
+  a.doesNotMatch(read('origem-site.js'),/\bfetch\s*\(|XMLHttpRequest|\.rpc\s*\(|signUp\s*\(/);
+  a.match(login,/https:\/\/sodotarp\.com\.br\/demonstracoes\/futebol\.html/);
+  a.doesNotMatch(login,/teste-gratis|signUp\s*\(/);
   a.match(read('senha.html'), /request-form/);
   a.match(read('senha.js'), /client.requestPasswordReset/);
   a.doesNotMatch(read('senha.js'), /signUp\.email/);
@@ -29,9 +35,12 @@ test('exemption remains effective and expired UI cannot solicit a Pix', () => {
   a.match(nodes.out.innerHTML,/Não estamos iniciando cobranças/);
   a.doesNotMatch(nodes.out.innerHTML,/Já paguei|Copiar chave Pix|R\$ 19,99/);
 });
-test('cached PWA fetches the new assets',()=> {
-  for (const asset of ['futebol-neon.js?v=20261217-site-nav1','futebol-billing.js?v=20261217-pausa1']) {
-    a.ok(read('index.html').includes(asset)); a.ok(read('futebol-worker.js').includes(asset));
+test('cached PWA references the exact current versions of login and billing',()=> {
+  const html=read('index.html'),worker=read('futebol-worker.js');
+  for(const file of ['futebol-neon.js','futebol-billing.js']){
+    const asset=html.match(new RegExp(file.replaceAll('.','\\.')+'\\?v=[a-z0-9-]+','i'));
+    a.ok(asset,file);a.equal(worker.split(asset[0]).length-1,1,asset[0]);
+    a.ok(fs.existsSync(require('node:path').join(__dirname,'..',file)),file);
   }
 });
 const modulePath = process.env.PGLITE_MODULE;
