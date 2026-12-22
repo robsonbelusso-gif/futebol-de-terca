@@ -689,23 +689,168 @@ function download(data, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-async function restore(el) {
-  if (!el.files[0]) return;
-  try {
-    const data = validate(JSON.parse(await el.files[0].text()));
-    if (mode !== 'migration' && !canEdit()) return;
-    if (!confirm('Substituir a versão exibida pelo arquivo? Exporte primeiro a versão atual se precisar recuperá-la.')) return;
-    if (account && mode !== 'migration') {
-      write(cachePrefix + account + ':pre-restauracao:' + Date.now(), clone(db));
-    } else {
-      write(legacyKey + ':pre-restauracao:' + Date.now(), read(legacyKey) || clone(db));
+// Strict validation belongs to explicit restore only: don't make historical
+// cloud/cache loading reject records that older releases already accepted.
+function previewBackupRestore(data) {
+  validate(data);
+  const years=['2026','2027'], warnings=new Set(), counts=[], today=fieldPaymentToday();
+  const invalid=(year,field)=>{throw Error(year+': '+field+'.');};
+  const nonNegative=value=>finite(value)&&value>=0;
+  const nonBlank=value=>typeof value==='string'&&value.trim().length>0;
+  for(const year of years){
+    const d=data[year], games=new Set();
+    d.p.forEach((player,i)=>{
+      if(!nonBlank(player.n))invalid(year,'jogador '+(i+1)+' sem nome');
+      if(player.v!=null&&finite(player.v)&&player.v<0)invalid(year,'mensalidade de referência negativa no jogador '+(i+1));
+      if(player.v!=null&&!finite(player.v))warnings.add('Há valores de referência antigos fora do formato numérico.');
+      player.m.forEach((amount,m)=>{
+        if(typeof amount==='number'&&!nonNegative(amount))invalid(year,'mensalidade negativa no jogador '+(i+1)+', mês '+(m+1));
+        if(typeof amount==='string'&&!['','Isento','Parou'].includes(amount))warnings.add('Há situações antigas de mensalidade a conferir.');
+      });
+    });
+    d.g.forEach((game,i)=>{
+      const label='jogo '+(i+1), score=game.slice(1,3);
+      if(!civilDate(game[0],year))invalid(year,label+' com data de jogo inválida');
+      if(score.some(value=>value!=null&&(!Number.isSafeInteger(value)||value<0))||
+        (game[1]==null)!==(game[2]==null))invalid(year,label+' com placar inválido');
+      if(game[3]!=null&&!nonNegative(game[3]))invalid(year,label+' com custo de campo negativo');
+      if(game[4]!=null){
+        if(!civilDate(game[4],game[4].slice(0,4)))invalid(year,label+' com data de pagamento inválida');
+        if(!playedGame(game))invalid(year,label+' com baixa e sem placar completo');
+        if(!game[4].startsWith(year+'-'))warnings.add('Há baixas antigas registradas em outro exercício; nenhum valor será corrigido automaticamente.');
+        if(game[4]>today)warnings.add('Há baixas antigas datadas no futuro; confira antes de restaurar.');
+      }
+      const key=JSON.stringify([game[0],game[1]??null,game[2]??null]);
+      if(games.has(key))warnings.add('Há jogos antigos com data e placares iguais; nenhuma duplicata será removida automaticamente.');
+      games.add(key);
+    });
+    d.fine.forEach((row,i)=>{
+      if(!nonBlank(row.n)||!nonBlank(row.reason))invalid(year,'multa '+(i+1)+' sem jogador ou motivo');
+      if(!finite(row.v)||row.v<=0)invalid(year,'multa '+(i+1)+' sem valor positivo');
+      if(row.paid!==undefined&&row.paid!==null&&typeof row.paid!=='boolean')invalid(year,'multa '+(i+1)+' com situação de recebimento inválida');
+    });
+    if(d.rate!=null&&!nonNegative(d.rate))invalid(year,'valor de referência do campo negativo');
+    for(const [category,values] of Object.entries(d.f)){
+      if(values.some(value=>typeof value==='number'&&value<0)){
+        // Older aggregate balances can include signed carried values. Keep
+        // those explicit legacy balances and cash/opening adjustments intact.
+        if(category==='Outras Entradas/Saldos')warnings.add('Há saldo agregado antigo negativo; confira a origem antes de restaurar.');
+        else invalid(year,'valor financeiro negativo em uma categoria de despesas ou receitas');
+      }
     }
-    normalize(data);
-    if (mode !== 'migration') save();
-    render();
-  } catch {
-    alert('Arquivo inválido ou armazenamento indisponível. Os dados anteriores foram preservados.');
+    for(const [key,description] of [['extras','despesa extra'],['otherIncome','entrada'],['otherIncomeNonCash','benefício']]){
+      const detail=d[key];
+      if(detail==null)continue;
+      if(!plain(detail))invalid(year,'detalhes de '+description+' inválidos');
+      for(const [month,rows] of Object.entries(detail)){
+        if(!/^(?:[0-9]|1[01])$/.test(month)||!Array.isArray(rows))invalid(year,'mês ou lista de '+description+' inválidos');
+        rows.forEach((row,i)=>{
+          if(!plain(row)||!nonBlank(row.description)||!nonNegative(row.value)||
+             (key==='otherIncomeNonCash'&&row.value===0)||
+             (key==='otherIncome'&&row.cash===false))invalid(year,description+' '+(i+1)+', mês '+(Number(month)+1)+' sem descrição, valor válido ou tipo correto');
+        });
+      }
+    }
+    if(year==='2026'&&(!d.cashV2||!d.cash139Correction)||year==='2027'&&!d.calendarSeeded)
+      warnings.add('Arquivo antigo: a rotina de atualização de versões legadas será aplicada. Confira a origem do arquivo antes de continuar.');
+    for(let month=0;month<12;month++){
+      if(d.extras?.[month]!=null&&extraState(d,month).conflict||
+         (d.otherIncome?.[month]!=null||d.otherIncomeNonCash?.[month]!=null)&&incomeState(d,month).conflict)
+        warnings.add('Há detalhes financeiros antigos que não conferem com o total agregado. Não serão conciliados automaticamente.');
+    }
+    // Ledger history and signed balances are not rewritten. The current UI
+    // already flags legacy conflicts; warn rather than discard those backups.
+    if(d.cashAdjustmentHistory!=null&&cashAdjustmentState(d).conflict)warnings.add('Há histórico de ajuste de caixa que precisa de conferência.');
+    if(d.openingBalance!=null&&(!plain(d.openingBalance)||!Number.isSafeInteger(d.openingBalance.amountCents)||
+      d.openingBalance.fromYear!==String(Number(year)-1)||typeof d.openingBalance.confirmedAt!=='string'))
+      warnings.add('Há referência antiga de saldo transportado que precisa de conferência.');
+    counts.push(year+': '+d.p.length+' jogador(es), '+d.g.length+' jogo(s), '+d.fine.length+' multa(s), '+d.g.filter(game=>game[4]!=null).length+' baixa(s) de campo');
+  }
+  // Only require the baseline fields which normalization and accounting
+  // actually consume. Missing optional legacy fields remain supported.
+  const config=data._appConfig||privateConfig,baseline=config?.calculationBaseline;
+  if(!plain(config)||!plain(baseline))throw Error('Configuração do arquivo indisponível. Conecte-se à internet antes de restaurar.');
+  for(const year of years){
+    const d=baseline[year],values=d?.f?.['Horário (Campo)'];
+    if(!plain(d)||!monthly(values)||values.some(value=>value!==null&&!finite(value))||
+      !Array.isArray(d.g)||d.g.some(g=>!Array.isArray(g)||!civilDate(g[0],year)||
+        [g[1],g[2]].some(score=>score!=null&&(!Number.isSafeInteger(score)||score<0))))
+      invalid(year,'referência de cálculo de campo do arquivo inválida');
+    if(year==='2027'&&!data[year].calendarSeeded){
+      // A legacy restore can append calendar entries from its baseline. Guard
+      // the rows that would actually be inserted, without changing that path.
+      const seedGames=d.g.filter(g=>!data[year].g.some(existing=>existing[0]===g[0]));
+      if(seedGames.some(g=>(g[1]==null)!==(g[2]==null)||
+        g[3]!=null&&!nonNegative(g[3])||
+        g[4]!=null&&(!validDate(g[4])||!civilDate(g[4],g[4].slice(0,4))||!playedGame(g))))
+        invalid(year,'referência de calendário do arquivo contém jogo inválido');
+    }
+    const aliases=config.creditAliases?.[year];
+    if(aliases!=null&&(!Array.isArray(aliases)||aliases.some(name=>typeof name!=='string')))
+      invalid(year,'referência de compensação do arquivo inválida');
+  }
+  return 'Prévia do backup (antes da atualização)\n'+counts.join('\n')+
+    (warnings.size?'\n\nAtenção:\n• '+[...warnings].join('\n• '):'')+
+    '\n\nConfirme que o arquivo pertence ao seu grupo. A restauração substitui os dados exibidos; uma cópia local da versão atual será preservada antes. Continuar?';
+}
+
+let restorePending=false;
+async function restore(el) {
+  if (!el.files[0]||restorePending) return;
+  restorePending=true;
+  const originalAccount=account,originalMode=mode,originalDb=db;
+  try {
+    if (mode !== 'migration' && !canEdit()) return;
+    if (busy) return alert('Aguarde a sincronização terminar antes de restaurar.');
+    const originalSnapshot=JSON.stringify(db);
+    let data,preview;
+    try {
+      data=JSON.parse(await el.files[0].text());
+      preview=previewBackupRestore(data);
+    } catch(error) {
+      const reason=error instanceof SyntaxError?'O arquivo não contém um backup JSON válido.':
+        error instanceof TypeError?'O arquivo não tem a estrutura esperada.':error.message;
+      return alert('Arquivo não restaurado. '+reason+' Os dados anteriores foram preservados.');
+    }
+    if(account!==originalAccount||mode!==originalMode||db!==originalDb||
+      JSON.stringify(db)!==originalSnapshot||busy)return alert('O grupo ou os dados mudaram durante a conferência. Abra o backup novamente.');
+    if (mode !== 'migration' && !canEdit()) return;
+    if (!confirm(preview)) return;
+    // Save an untouched recovery copy before normalization can change globals.
+    const previousConfig=privateConfig,previousInitial=initial;
+    let previousStoredConfig;
+    try {
+      previousStoredConfig=localStorage.getItem(privateConfigKey);
+      if (account && mode !== 'migration') {
+        write(cachePrefix + account + ':pre-restauracao:' + Date.now(), clone(db));
+      } else {
+        write(legacyKey + ':pre-restauracao:' + Date.now(), read(legacyKey) || clone(db));
+      }
+    } catch {
+      return alert('Não foi possível guardar a cópia de segurança. A restauração foi cancelada e os dados anteriores foram preservados.');
+    }
+    try {
+      normalize(data);
+    } catch {
+      db=originalDb;privateConfig=previousConfig;initial=previousInitial;
+      try {
+        if(previousStoredConfig===null)localStorage.removeItem(privateConfigKey);
+        else localStorage.setItem(privateConfigKey,previousStoredConfig);
+      } catch {
+        return alert('A restauração foi interrompida. Uma cópia anterior foi guardada, mas não foi possível confirmar a configuração local. Não limpe o armazenamento; procure o suporte.');
+      }
+      return alert('Não foi possível preparar o backup. Os dados anteriores foram preservados.');
+    }
+    // Saving uses the existing sync path. Don't claim that a write failed or
+    // succeeded remotely merely because subsequent rendering threw.
+    try {
+      if (mode !== 'migration') save();
+      render();
+    } catch {
+      alert('Não foi possível concluir a exibição após restaurar. Confira a situação da sincronização. A cópia anterior está guardada neste aparelho.');
+    }
   } finally {
+    restorePending=false;
     el.value = '';
   }
 }
