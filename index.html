@@ -42,7 +42,33 @@ body:has(#annual-statement) main,body:has(#annual-statement) #out{margin:0!impor
 }
 </style></head><body class="signed-out"><a class="skip-link" href="#out">Ir para o conteúdo</a><header class="app-header"><a class="brand" href="./" aria-label="Sodotarp Futebol, início"><span class="brand-mark" aria-hidden="true">⚽</span><span class="brand-wordmark"><small>Sodotarp</small><strong>Futebol</strong></span></a><a class="entry-return" href="https://sodotarp.com.br/" data-sodotarp-return hidden>← Voltar ao site Sodotarp</a><div class="header-controls"><label id="periodControl" class="period-control" hidden>Exercício <select id="year" onchange="selectExercise(this.value)"><option>2026</option><option>2027</option></select></label><div class="header-account"><span id="saveStatus" role="status" aria-live="polite"></span><div class="header-actions" id="headerActions" role="group" aria-label="Ações do aplicativo" hidden><button type="button" class="header-icon-button" id="headerSettings" aria-label="Configurações" title="Configurações" aria-current="false" onclick="selectTab('Configurações')" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z"/><path d="M19.5 12c0-.42-.03-.82-.1-1.2l1.6-1.27-1.55-2.7-1.92.75c-.62-.52-1.32-.93-2.07-1.2L15.2 4h-3.1l-.32 2.37c-.75.27-1.45.68-2.07 1.2l-1.92-.75-1.55 2.7 1.6 1.27a7 7 0 0 0 0 2.42l-1.6 1.27 1.55 2.7 1.92-.75c.62.52 1.32.93 2.07 1.2L12.1 20h3.1l.32-2.37c.75-.27 1.45-.68 2.07-1.2l1.92.75 1.55-2.7-1.6-1.27c.07-.39.1-.79.1-1.21Z" transform="translate(-1.65 0)"/></svg></button><button type="button" class="header-icon-button header-signout" id="headerSignOut" aria-label="Sair" title="Sair" onclick="leave()" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5H5v14h6M14.5 8.5 18 12l-3.5 3.5M9 12h9"/></svg></button></div></div></div></header><main>
 <label class="nav-help" id="quickNavLabel" hidden>Ir para <select id="quickNav" aria-label="Ir para uma seção" onchange="selectQuickTab(this)"></select></label>
-<nav id="nav" aria-label="Seções do Sodotarp Futebol"></nav><div id="out"></div></main><script>let initial;let db;let tab='Resumo',month=11,day='2026-12-08';const months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];const tabs=['Resumo','Times','Jogadores','Mensalidades','Assadores','Jogos','Multas','Contas a pagar','Financeiro','Configurações','Admin'];const $=id=>document.getElementById(id),Y=()=> $('year').value,D=()=>db[Y()],esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=x=>Number(x).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),num=x=>typeof x==='number'?x:0,sum=a=>a.reduce((s,x)=>s+num(x),0);function change(fn){if(!canEdit())return;fn();save();render()}function table(h,rows,className=''){return '<div class="card '+className+'"><table><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}function playedGame(g){return Number.isInteger(g[1])&&Number.isInteger(g[2])}function fieldRate(d){return d.rate??100}function legacyFieldCost(d,m){let base=d===db['2026']?initial['2026']:initial['2027'];let offset=(base.f['Horário (Campo)'][m]||0)-base.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).length*100;return offset+d.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).reduce((s,g)=>s+(g[3]??100),0)}function fieldCost(d,m){let base=d===db['2026']?initial['2026']:initial['2027'];let offset=(base.f['Horário (Campo)'][m]||0)-base.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).length*100;return offset+d.g.filter(g=>playedGame(g)&&g[4]&&Number(g[4].slice(5,7))===m+1).reduce((s,g)=>s+(g[3]??100),0)}function pending(d){return d.g.filter(g=>playedGame(g)&&!g[4]).reduce((s,g)=>s+(g[3]??100),0)}function payField(i){let g=D().g[i];if(g[4]){if(confirm('Estornar pagamento?'))change(()=>g[4]=null);return}let date=prompt('Data do pagamento (AAAA-MM-DD)',Y()+'-'+String((month>=0?month:Number(g[0].slice(5,7))-1)+1).padStart(2,'0')+'-01');if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!date.startsWith(Y()+'-')||!Number.isFinite(Date.parse(date)))return alert('Informe uma data válida no ano selecionado');change(()=>g[4]=date)}function editRate(){let d=D(),v=prompt('Valor por jogo (apenas próximos jogos)',fieldRate(d));if(v===null||!v.trim())return;let n=Number(v.replace(',','.'));if(!Number.isFinite(n)||n<0)return alert('Valor inválido');change(()=>d.rate=n)}function totals(d){let m=d.p.reduce((s,p)=>s+sum(p.m),0),f=Object.entries(d.f),extra=sum(d.f['Outras Entradas/Saldos']||[]),expenses=f.filter(([k])=>k!=='Outras Entradas/Saldos'&&k!=='Receita do Mês').reduce((s,[k,v])=>s+(k==='Horário (Campo)'?Array.from({length:12},(_,i)=>fieldCost(d,i)).reduce((a,b)=>a+b,0):sum(v)),0),fine=d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0);return [m,extra,fine,expenses,m+extra+fine-expenses+(d.cashAdjustment||0)+openingCash(d)]}function monthlyStatusClass(value){return value==='Isento'?'monthly-status-exempt':value==='Parou'?'monthly-status-stopped':''}function monthlyRecord(value){let className=monthlyStatusClass(value);return className?'<span class="monthly-status '+className+'">'+esc(value)+'</span>':esc(value)}function render(){incomeDraft=null;extraDraft=null;cashAdjustmentDraft=null;setAppLayout();if(typeof FutebolBilling!=="undefined"&&FutebolBilling.gate()){$('headerSettings').hidden=true;updateHeaderActions();if(!$('headerSignOut').hidden)$('nav').replaceChildren();updateNavHint();return;}if(!db){$('nav').innerHTML="";updateNavHint();$('out').innerHTML=syncPanel();return}let d=D(),p=d.p,g=d.g,html='';$('nav').innerHTML=tabs.filter(t=>t!=='Configurações'&&(t!=='Admin'||(typeof FutebolBilling!=='undefined'&&FutebolBilling.subscription?.is_admin))).map(t=>`<button class="${tab===t?'active':''}" type="button" aria-current="${tab===t?'page':'false'}" onclick="selectTab('${t}')"><span class="nav-icon" aria-hidden="true">${navIcon(t)}</span>${t==='Admin'?'Admin 🔔 <span id="billingAlertCount">'+(FutebolBilling.admin?.alerts||0)+'</span>':t}</button>`).join('');updateNavHint();if(tab==='Admin'&&typeof FutebolBilling!=='undefined')html=FutebolBilling.adminPanel();if(tab==='Resumo')html=renderSummary();if(tab==='Times')html=renderTeams();if(tab==='Jogadores')html=renderPlayers();if(tab==='Mensalidades')html=renderMonthly();if(tab==='Assadores')html=renderGrill();if(tab==='Jogos')html=renderGames();if(tab==='Contas a pagar'){html='<div class="card"><h2>Horários a pagar: '+money(pending(d))+'</h2><p>Somente pagamentos confirmados saem do caixa.</p></div>'+table(['Jogo','Valor','Situação','Ação'],g.map((x,i)=>[x,i]).filter(([x])=>playedGame(x)).map(([x,i])=>[esc(formatDateBR(x[0])),money(x[3]??100),esc(x[4]?formatDateBR(x[4]):'Pendente'),'<button onclick="payField('+i+')">'+(x[4]?'Estornar':'Confirmar pagamento')+'</button>']), 'payables-table')}if(tab==='Financeiro')html=renderFinancePeriod();if(tab==='Multas')html=renderFines();if(tab==='Presenças'){let s=d.s[day]||{};html=`<div class="card"><input type="date" value="${day}" onchange="day=this.value;render()"><p>⚠️ Pendente · ✅ Confirmado · ❎ Substituto · ❌ Ausente · 🍖 Churrasco</p><button onclick="guest()">+ Convidado</button></div>`+table(['Jogador','Presença','🍖'],p.filter(x=>x.a).map(x=>[x.t+' '+esc(x.n),`<select onchange="presence(${p.indexOf(x)},this.value)">${['⚠️','✅','❎','❌'].map(v=>`<option ${v===(s[x.n]?.status||'⚠️')?'selected':''}>${v}</option>`).join('')}</select>`, `<input type="checkbox" ${s[x.n]?.bbq?'checked':''} onchange="bbq(${p.indexOf(x)},this.checked)">`]))+`<div class="card"><textarea id="wa" readonly>${esc(wa())}</textarea><button onclick="copyWA()">Copiar lista WhatsApp</button></div>`}if(tab==='Configurações')html=syncPanel()+"<div class=\"card backup-card\"><h2>Backup dos dados</h2><button onclick=\"backup()\">Exportar backup</button> <label>Restaurar backup <input type=\"file\" accept=\".json\" onchange=\"restore(this)\"></label><p><small>Exporte um backup antes de migrar ou restaurar dados.</small></p></div>";$('out').innerHTML=viewHeading()+html}const playerFilters = {name:'',team:'',status:''};
+<nav id="nav" aria-label="Seções do Sodotarp Futebol"></nav><div id="out"></div></main><script>let initial;let db;let tab='Resumo',month=11,day='2026-12-08';const months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];const tabs=['Resumo','Times','Jogadores','Mensalidades','Assadores','Jogos','Multas','Contas a pagar','Financeiro','Configurações','Admin'];const $=id=>document.getElementById(id),Y=()=> $('year').value,D=()=>db[Y()],esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=x=>Number(x).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),num=x=>typeof x==='number'?x:0,sum=a=>a.reduce((s,x)=>s+num(x),0);function change(fn){if(!canEdit())return;fn();save();render()}function table(h,rows,className=''){return '<div class="card '+className+'"><table><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}function playedGame(g){return Number.isInteger(g[1])&&Number.isInteger(g[2])}function fieldRate(d){return d.rate??100}function legacyFieldCost(d,m){let base=d===db['2026']?initial['2026']:initial['2027'];let offset=(base.f['Horário (Campo)'][m]||0)-base.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).length*100;return offset+d.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).reduce((s,g)=>s+(g[3]??100),0)}function fieldCost(d,m){let base=d===db['2026']?initial['2026']:initial['2027'];let offset=(base.f['Horário (Campo)'][m]||0)-base.g.filter(g=>playedGame(g)&&Number(g[0].slice(5,7))===m+1).length*100;return offset+d.g.filter(g=>playedGame(g)&&g[4]&&Number(g[4].slice(5,7))===m+1).reduce((s,g)=>s+(g[3]??100),0)}function pending(d){return d.g.filter(g=>playedGame(g)&&!g[4]).reduce((s,g)=>s+(g[3]??100),0)}// Baixa representa o pagamento efetivo; nunca infira sua data pelo filtro de mês.
+function civilDate(value,year){
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!value.startsWith(year+'-'))return false;
+  const parsed=new Date(value+'T12:00:00Z');
+  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+}
+function fieldPaymentToday(){
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const part=type=>parts.find(p=>p.type===type)?.value||'';
+  return part('year')+'-'+part('month')+'-'+part('day');
+}
+function payField(i){
+  if(!canEdit()||!Number.isInteger(i))return;
+  const g=D().g[i];
+  if(!g||!playedGame(g))return;
+  if(g[4]){
+    if(confirm('Estornar a baixa registrada? Use somente se o pagamento foi informado por engano. Isso não representa uma devolução de dinheiro.'))change(()=>g[4]=null);
+    return;
+  }
+  const today=fieldPaymentToday();
+  const date=prompt('Data real do pagamento (AAAA-MM-DD), no exercício selecionado',today.startsWith(Y()+'-')?today:'');
+  if(date===null)return;
+  if(!civilDate(date,Y()))return alert('Informe uma data válida no ano selecionado.');
+  if(date>today)return alert('O pagamento confirmado não pode ter data futura. Informe a data em que o campo foi realmente pago.');
+  if(date<g[0]&&!confirm('Pagamento anterior à data do jogo. Confirma que o campo foi realmente pago nessa data?'))return;
+  change(()=>g[4]=date);
+}function editRate(){let d=D(),v=prompt('Valor por jogo (apenas próximos jogos)',fieldRate(d));if(v===null||!v.trim())return;let n=Number(v.replace(',','.'));if(!Number.isFinite(n)||n<0)return alert('Valor inválido');change(()=>d.rate=n)}function totals(d){let m=d.p.reduce((s,p)=>s+sum(p.m),0),f=Object.entries(d.f),extra=sum(d.f['Outras Entradas/Saldos']||[]),expenses=f.filter(([k])=>k!=='Outras Entradas/Saldos'&&k!=='Receita do Mês').reduce((s,[k,v])=>s+(k==='Horário (Campo)'?Array.from({length:12},(_,i)=>fieldCost(d,i)).reduce((a,b)=>a+b,0):sum(v)),0),fine=d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0);return [m,extra,fine,expenses,m+extra+fine-expenses+(d.cashAdjustment||0)+openingCash(d)]}function monthlyStatusClass(value){return value==='Isento'?'monthly-status-exempt':value==='Parou'?'monthly-status-stopped':''}function monthlyRecord(value){let className=monthlyStatusClass(value);return className?'<span class="monthly-status '+className+'">'+esc(value)+'</span>':esc(value)}function render(){incomeDraft=null;extraDraft=null;cashAdjustmentDraft=null;setAppLayout();if(typeof FutebolBilling!=="undefined"&&FutebolBilling.gate()){$('headerSettings').hidden=true;updateHeaderActions();if(!$('headerSignOut').hidden)$('nav').replaceChildren();updateNavHint();return;}if(!db){$('nav').innerHTML="";updateNavHint();$('out').innerHTML=syncPanel();return}let d=D(),p=d.p,g=d.g,html='';$('nav').innerHTML=tabs.filter(t=>t!=='Configurações'&&(t!=='Admin'||(typeof FutebolBilling!=='undefined'&&FutebolBilling.subscription?.is_admin))).map(t=>`<button class="${tab===t?'active':''}" type="button" aria-current="${tab===t?'page':'false'}" onclick="selectTab('${t}')"><span class="nav-icon" aria-hidden="true">${navIcon(t)}</span>${t==='Admin'?'Admin 🔔 <span id="billingAlertCount">'+(FutebolBilling.admin?.alerts||0)+'</span>':t}</button>`).join('');updateNavHint();if(tab==='Admin'&&typeof FutebolBilling!=='undefined')html=FutebolBilling.adminPanel();if(tab==='Resumo')html=renderSummary();if(tab==='Times')html=renderTeams();if(tab==='Jogadores')html=renderPlayers();if(tab==='Mensalidades')html=renderMonthly();if(tab==='Assadores')html=renderGrill();if(tab==='Jogos')html=renderGames();if(tab==='Contas a pagar'){html='<div class="card"><h2>Horários a pagar: '+money(pending(d))+'</h2><p>Somente pagamentos confirmados saem do caixa.</p></div>'+table(['Jogo','Valor','Situação','Ação'],g.map((x,i)=>[x,i]).filter(([x])=>playedGame(x)).map(([x,i])=>[esc(formatDateBR(x[0])),money(x[3]??100),esc(x[4]?formatDateBR(x[4]):'Pendente'),'<button onclick="payField('+i+')">'+(x[4]?'Estornar':'Confirmar pagamento')+'</button>']), 'payables-table')}if(tab==='Financeiro')html=renderFinancePeriod();if(tab==='Multas')html=renderFines();if(tab==='Presenças'){let s=d.s[day]||{};html=`<div class="card"><input type="date" value="${day}" onchange="day=this.value;render()"><p>⚠️ Pendente · ✅ Confirmado · ❎ Substituto · ❌ Ausente · 🍖 Churrasco</p><button onclick="guest()">+ Convidado</button></div>`+table(['Jogador','Presença','🍖'],p.filter(x=>x.a).map(x=>[x.t+' '+esc(x.n),`<select onchange="presence(${p.indexOf(x)},this.value)">${['⚠️','✅','❎','❌'].map(v=>`<option ${v===(s[x.n]?.status||'⚠️')?'selected':''}>${v}</option>`).join('')}</select>`, `<input type="checkbox" ${s[x.n]?.bbq?'checked':''} onchange="bbq(${p.indexOf(x)},this.checked)">`]))+`<div class="card"><textarea id="wa" readonly>${esc(wa())}</textarea><button onclick="copyWA()">Copiar lista WhatsApp</button></div>`}if(tab==='Configurações')html=syncPanel()+"<div class=\"card backup-card\"><h2>Backup dos dados</h2><button onclick=\"backup()\">Exportar backup</button> <label>Restaurar backup <input type=\"file\" accept=\".json\" onchange=\"restore(this)\"></label><p><small>Exporte um backup antes de migrar ou restaurar dados.</small></p></div>";$('out').innerHTML=viewHeading()+html}const playerFilters = {name:'',team:'',status:''};
 let playerFormTrigger = null;
 function playerSearchKey(value) {
   return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('pt-BR');
@@ -135,10 +161,11 @@ function gameForm(i, trigger) {
   gameFormTrigger = trigger;
   const year = Y(), defaultMonth = gamesMonth >= 0 ? gamesMonth + 1 : 1;
   const g = D().g[i] || [year + '-' + String(defaultMonth).padStart(2,'0') + '-01',null,null];
+  const paymentNotice = g[4] ? '<p class="team-hint">Campo já pago em '+esc(formatDateBR(g[4]))+'. O valor e a baixa serão preservados. Não é possível apagar os placares de um jogo com pagamento registrado.</p>' : '';
   const date = '<label for="gd">Data do jogo (dia/mês/ano)<input id="gd" type="date" value="' + esc(g[0]) + '" min="' + year + '-01-01" max="' + year + '-12-31"></label>';
   const score = (id,color,value) => '<label for="' + id + '">' + esc(teamName(color)) + '<input id="' + id + '" type="number" min="0" inputmode="numeric" value="' + esc(value ?? '') + '"></label>';
   $('gameForm').innerHTML = '<div class="game-form-fields">' + date + '<div class="game-score-fields">' +
-    score('gr','🔴',g[1]) + score('gb','🔵',g[2]) + '</div><div class="game-form-actions">' +
+    score('gr','🔴',g[1]) + score('gb','🔵',g[2]) + '</div>'+paymentNotice+'<div class="game-form-actions">' +
     '<button type="button" class="primary-button" onclick="saveGame(' + i + ')">Salvar jogo</button>' +
     '<button type="button" onclick="cancelGameForm()">Cancelar</button></div></div>';
   $('gameForm').scrollIntoView({block:'center'});
@@ -148,7 +175,45 @@ function cancelGameForm() {
   if (gameFormTrigger?.isConnected) gameFormTrigger.focus({preventScroll:true});
   gameFormTrigger = null;
 }
-function saveGame(i){let date=$('gd').value,r=$('gr').value,b=$('gb').value;if(!date.startsWith(Y()+'-')||(r==='')!==(b==='')||[r,b].some(x=>x!==''&&(!Number.isInteger(+x)||+x<0)))return alert('Confira a data e os dois placares');change(()=>{let prior=D().g[i],a=[date,r===''?null:+r,b===''?null:+b];if(playedGame(a)){a[3]=prior&&playedGame(prior)?(prior[3]??100):fieldRate(D());a[4]=prior?.[4]??null}if(i<0)D().g.push(a);else D().g[i]=a;D().g.sort((a,b)=>a[0].localeCompare(b[0]))})}function game(i){let g=D().g[i]||[Y()+'-01-01',null,null],date=prompt('Data AAAA-MM-DD',g[0]);if(!date||!date.startsWith(Y()+'-')||!/^\d{4}-\d{2}-\d{2}$/.test(date))return;let r=prompt('Gols Vermelho (vazio = futuro)',g[1]??''),b=prompt('Gols Azul (vazio = futuro)',g[2]??'');if(r===null||b===null||[r,b].some(x=>x!==''&&(!Number.isInteger(+x)||+x<0)))return;change(()=>{let a=[date,r===''?null:+r,b===''?null:+b];if(i<0)D().g.push(a);else D().g[i]=a;D().g.sort((a,b)=>a[0].localeCompare(b[0]))})}// Expense detail and the legacy aggregate remain consistent; reading a month
+// A confirmação da baixa pertence ao registro existente do jogo. Uma edição
+// de placar nunca deve excluir o pagamento nem aplicar a taxa atual novamente.
+function persistGame(i,date,r,b){
+  if(!canEdit()||!Number.isInteger(i)||i < -1)return;
+  const games=D().g,prior=games[i];
+  if(i>=0&&!prior)return;
+  if(!civilDate(date,Y())||(r==='')!==(b==='')||[r,b].some(x=>x!==''&&(!Number.isSafeInteger(+x)||+x<0)))return alert('Confira a data e os dois placares.');
+  const red=r===''?null:+r,blue=b===''?null:+b;
+  if(prior&&prior[4]&&(red===null||blue===null))return alert('Este jogo tem o campo pago. Para preservar o caixa, mantenha os placares. Se a baixa foi registrada por engano, estorne primeiro em Contas a pagar.');
+  const identical=g=>g[0]===date&&(g[1]??null)===red&&(g[2]??null)===blue;
+  // Dados antigos são preservados: não deduplicar o histórico nem impedir
+  // que um registro legado já igual a outro seja mantido sem alteração.
+  if((!prior||!identical(prior))&&games.some((g,index)=>index!==i&&identical(g)))
+    return alert('Já existe um jogo com esta data e estes placares. Edite o registro existente para evitar duplicar o valor do campo.');
+  change(()=>{
+    const next=prior?[...prior]:[date,red,blue];
+    next[0]=date;next[1]=red;next[2]=blue;
+    if(playedGame(next)){
+      if(!prior||(!playedGame(prior)&&!prior[4])){
+        next[3]=fieldRate(D());
+        next[4]=null;
+      };
+    }else if(!prior||playedGame(prior)){
+      next.length=3;
+    }
+    if(i<0)games.push(next);else games[i]=next;
+    games.sort((a,b)=>a[0].localeCompare(b[0]));
+  });
+}
+function saveGame(i){persistGame(i,$('gd').value,$('gr').value,$('gb').value)}
+function game(i){
+  if(!canEdit())return;
+  const g=D().g[i]||[Y()+'-01-01',null,null],date=prompt('Data AAAA-MM-DD',g[0]);
+  if(date===null)return;
+  const r=prompt('Gols Vermelho (vazio = futuro)',g[1]??''),b=prompt('Gols Azul (vazio = futuro)',g[2]??'');
+  if(r===null||b===null)return;
+  persistGame(i,date,r,b);
+}
+// Expense detail and the legacy aggregate remain consistent; reading a month
 // never creates records. The existing cash calculation reads the aggregate.
 function extraState(d,m) {
   const value=d.f.Extra?.[m]??0,cents=incomeCents(value);
@@ -908,12 +973,11 @@ function renderGames() {
 function deleteGame(index) {
   if (!canEdit() || !Number.isInteger(index) || !D().g[index]) return;
   const game = D().g[index];
+  if (game[4]) return alert('Este jogo tem o campo pago e não pode ser excluído. Se a baixa foi registrada por engano, estorne primeiro em Contas a pagar.');
   let message = 'Excluir o jogo de ' + formatDateBR(game[0]) + ' e seu placar?';
   if ($('gd') && !mayDiscardGameDraft('Excluir o jogo')) return;
   if (playedGame(game)) {
-    message += game[4]
-      ? '\nO registro de pagamento de ' + money(game[3] ?? 100) + ' também será excluído e o saldo do caixa será recalculado. Isso não representa uma devolução de dinheiro.'
-      : '\nO valor de ' + money(game[3] ?? 100) + ' deixará de constar nas contas a pagar.';
+    message += '\nO valor de ' + money(game[3] ?? 100) + ' deixará de constar nas contas a pagar.';
   }
   if (!confirm(message)) return;
   change(() => D().g.splice(index, 1));
