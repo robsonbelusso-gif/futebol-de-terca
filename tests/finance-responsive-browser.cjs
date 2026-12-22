@@ -42,12 +42,20 @@ const admin={alerts:2,total:3,server_now:'2026-12-22T22:00:00Z',users:[{email:'f
  },{d:fixture(state),base:fixture('empty'),billing,admin});
  const rows=[];
  const navigate=async name=>{
- if(name==='Configurações')await page.locator('#headerSettings').click();
+ if(width<=820&&!['Resumo','Jogos','Jogadores','Financeiro'].includes(name))await page.locator('#quickNav').selectOption(name);
+ else if(name==='Configurações')await page.locator('#headerSettings').click();
  else if(name==='Admin')await page.locator('#nav button').filter({hasText:'Admin'}).click();
  else await page.locator('#nav').getByRole('button',{name:new RegExp(name+'$')}).click();
  };
  for(const name of tabs){
- await navigate(name);assert.equal(await page.locator('.page-heading h1').innerText(),name);
+ await navigate(name);
+ if(width<=820){
+  assert.deepEqual(await page.locator('#nav>button:visible').evaluateAll(es=>es.map(e=>e.dataset.section)),['Resumo','Jogadores','Jogos','Financeiro']);
+  assert.equal(await page.locator('#quickNav').inputValue(),['Resumo','Jogos','Jogadores','Financeiro'].includes(name)?'':name);
+  assert.ok(await page.locator('#nav').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  assert.deepEqual(await page.locator('#nav').locator('button:visible,select:visible').evaluateAll(es=>es.filter(e=>e.getBoundingClientRect().height<44||e.getBoundingClientRect().width<44).map(e=>e.textContent)),[]);
+ }else assert.equal(await page.locator('#quickNav').isVisible(),false);
+ assert.equal(await page.locator('.page-heading h1').innerText(),name);
  const metrics=await page.evaluate(()=>{
  const visible=e=>!!(e.getBoundingClientRect().width&&e.getBoundingClientRect().height)&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none';
  const rect=e=>e.getBoundingClientRect();
@@ -64,6 +72,13 @@ const admin={alerts:2,total:3,server_now:'2026-12-22T22:00:00Z',users:[{email:'f
  if(name==='Financeiro'){assert.equal(metrics.horizontalCards.length,0);assert.ok(metrics.body<=width+1);const y=await page.locator('#financeMonthAnnual').boundingBox(), m=await page.locator('#financeMonthCurrent').boundingBox();assert.equal(y.y,m.y);await page.getByRole('button',{name:'Ano todo',exact:true}).click();await page.locator('#annual-statement').waitFor();assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#out .card')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className)),[]);assert.equal(await page.locator('#annual-statement tbody tr').count(),12);await page.locator('#out').screenshot({path:out+'/'+width+'-'+state+'-financeiro-anual.png'});await page.locator('#financeMonth').selectOption('11')}
  if(name==='Mensalidades'){await page.locator('#monthlyMonth').selectOption('-1');await page.locator('#out').screenshot({path:out+'/'+width+'-'+state+'-mensalidades-anual.png'});await page.locator('#monthlyMonth').selectOption('11')}
  }
+ assert.equal(await page.evaluate(()=>window.saveHits),0);
+ await page.screenshot({path:out+'/'+width+'-'+state+'-mobile-menu.png'});
+ // Restricted account: no Admin button, select option or alert.
+ await page.evaluate(()=>{FutebolBilling.subscription={...FutebolBilling.subscription,is_admin:false};tab='Resumo';render()});
+ assert.equal(await page.locator('#nav [data-section="Admin"],#quickNav option[value="Admin"],#mobileBillingAlert').count(),0);
+ if(width<=820){await page.locator('#quickNav').focus();await page.locator('#quickNav').selectOption('Multas');assert.equal(await page.evaluate(()=>document.activeElement.id),'quickNav');await page.locator('#nav [data-section="Financeiro"]').focus();await page.keyboard.press('Enter');assert.equal(await page.locator('.page-heading h1').innerText(),'Financeiro');assert.equal(await page.evaluate(()=>document.activeElement.dataset.section),'Financeiro');}
+ await page.evaluate(()=>{FutebolBilling.subscription={...FutebolBilling.subscription,is_admin:true};tab='Resumo';render()});
  assert.equal(await page.evaluate(()=>window.saveHits),0);
  fs.writeFileSync(out+'/'+width+'-'+state+'.json',JSON.stringify(rows,null,2));
  console.log(width,state,'11 tabs OK; no writes; issues',rows.filter(x=>x.body>x.width+1||x.horizontalCards.length).map(x=>[x.tab,x.body,x.horizontalCards]));
