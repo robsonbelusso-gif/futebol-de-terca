@@ -24,7 +24,7 @@ test('no transport on viewing; explicit operation preserves both original years 
 });
 test('pending games block transport; changes after closing require explicit replacement and undo preserves revenues',()=>{
  const a=app();a.db['2026'].cashAdjustment=500;a.db['2026'].owed=100;a.db['2027'].f['Outras Entradas/Saldos'][0]=200;a.checked.checked=true;
- assert.match(a.run("renderCarryover(db['2026'])"),/pendentes/);a.run('confirmCarryover()');assert.equal(a.run('saves'),0);
+ const blocked=a.run("renderCarryover(db['2026'])");assert.match(blocked,/pendentes/);assert.match(blocked,/disabled>Transportar saldo para 2027/);assert.match(blocked,/Ver contas a pagar/);a.run('confirmCarryover()');assert.equal(a.run('saves'),0);
  a.db['2026'].owed=0;a.run('confirmCarryover()');assert.equal(a.db['2027'].openingBalance.amountCents,50000);
  a.db['2026'].cashAdjustment=400;a.run("year='2027';month=0");assert.match(a.run("renderCarryover(db['2027'])"),/mudou após o transporte/);
  assert.equal(a.run("totals(db['2027'])[4]"),700);
@@ -36,3 +36,5 @@ test('invalid reference, another month and lack of edit permission never write',
  assert.equal(a.run("openingCash(db['2027'])"),0);a.run('confirmCarryover()');assert.equal(a.run('saves'),0);
  delete a.db['2027'].openingBalance;a.run('month=0;confirmCarryover();month=-1;editable=false;confirmCarryover()');assert.equal(a.run('saves'),0);
 });
+
+test('missing next exercise explains unavailable transport and never writes',()=>{const a=app();delete a.db['2027'];a.checked.checked=true;assert.match(a.run("renderCarryover(db['2026'])"),/próximo exercício ainda não está disponível/);a.run('confirmCarryover()');assert.equal(a.run('saves'),0);});
