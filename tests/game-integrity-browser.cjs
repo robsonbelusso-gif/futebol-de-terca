@@ -34,13 +34,19 @@ const root=path.resolve(__dirname,'..');
   tab='Jogos';$('year').value='2026';month=11;gamesMonth=-1;window.saveHits=0;save=()=>window.saveHits++;
   fieldPaymentToday=()=> '2026-12-22';render();
  });
- const nav=async name=>page.locator('#nav').getByRole('button',{name:new RegExp(name+'$')}).click();
+ const nav=async name=>{if(width<=820&&!['Resumo','Jogos','Jogadores','Financeiro'].includes(name))return page.locator('#quickNav').selectOption(name);return page.locator('#nav').getByRole('button',{name:new RegExp(name+'$')}).click()};
  const newGame=async (date,red,blue)=>{
   await page.getByRole('button',{name:'+ Jogo',exact:true}).click();
   await page.locator('#gd').fill(date);await page.locator('#gr').fill(red);await page.locator('#gb').fill(blue);
   await page.getByRole('button',{name:'Salvar jogo'}).click();
  };
  const state=()=>page.evaluate(()=>({games:structuredClone(D().g),paid:fieldCost(D(),11),pending:pending(D()),balance:totals(D())[4],saves:saveHits}));
+ if(width<=820){
+  await page.getByRole('button',{name:'+ Jogo',exact:true}).click();await page.locator('#gd').fill('2026-12-10');await page.locator('#gr').fill('2');
+  confirmAnswers.push(false);await nav('Contas a pagar');
+  assert.equal(await page.locator('.page-heading h1').innerText(),'Jogos');assert.equal(await page.locator('#gr').inputValue(),'2');assert.equal(await page.locator('#quickNav').inputValue(),'');
+  confirmAnswers.push(true);await nav('Contas a pagar');assert.equal(await page.locator('.page-heading h1').innerText(),'Contas a pagar');assert.equal((await state()).saves,0);await nav('Jogos');
+ }
  await newGame('2026-12-15','2','1');
  assert.equal((await state()).pending,100);
  const initial=await state();
