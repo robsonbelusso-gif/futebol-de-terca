@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..');
 function app(confirmed = true) {
   const elements = new Map();
   const element = id => {
-    if (!elements.has(id)) elements.set(id, { value: id === 'year' ? '2026' : '', innerHTML: '', addEventListener() {}, scrollIntoView() {} });
+    if (!elements.has(id)) elements.set(id, { value: id === 'year' ? '2026' : '', innerHTML: '', attributes:{}, setAttribute(k,v){this.attributes[k]=String(v)}, addEventListener() {}, scrollIntoView() {} });
     return elements.get(id);
   };
   const prompts = [], alerts = [];
@@ -17,6 +17,8 @@ function app(confirmed = true) {
     confirm: message => { prompts.push(message); return confirmed; }
   });
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  // Browser event subscriptions are registered but not dispatched in unit fixtures.
+  require('./vm-browser-fixture.cjs').browserSurface(ctx);
   new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]).runInContext(ctx);
   new vm.Script(fs.readFileSync(path.join(root, 'futebol-times.js'), 'utf8')).runInContext(ctx);
   const neon = fs.readFileSync(path.join(root, 'futebol-neon.js'), 'utf8');
