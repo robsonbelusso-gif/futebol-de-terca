@@ -10,7 +10,8 @@ function app(){
  const db={'2026':yr(),'2027':yr()},checked={checked:false},prompts=[];
  const ctx=vm.createContext({db,$:()=>checked,confirm:message=>{prompts.push(message);return true;},money:v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),sum:a=>a.reduce((n,x)=>n+(typeof x==='number'?x:0),0),months:Array(12).fill(''),esc:String,fieldCost:()=>0,pending:d=>d.owed||0});
  vm.runInContext("let year='2026',month=-1,tab='Financeiro',editable=true,saves=0;const Y=()=>year,canEdit=()=>editable,change=fn=>{if(editable){fn();saves++}},selectExercise=y=>{year=y};",ctx);
- vm.runInContext(totals+cents+carry,ctx);
+ const financeGuard=src.slice(src.indexOf('function activeFinanceDraft'),src.indexOf('function applyPeriod'));
+ vm.runInContext('let incomeDraft=null,extraDraft=null;'+totals+cents+carry+financeGuard,ctx);
  return {db,checked,prompts,run:s=>vm.runInContext(s,ctx)};
 }
 test('no transport on viewing; explicit operation preserves both original years and prevents duplicates',()=>{

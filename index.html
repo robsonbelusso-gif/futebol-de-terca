@@ -67,7 +67,7 @@ function payField(i){
   if(date>today)return alert('O pagamento confirmado não pode ter data futura. Informe a data em que o campo foi realmente pago.');
   if(date<g[0]&&!confirm('Pagamento anterior à data do jogo. Confirma que o campo foi realmente pago nessa data?'))return;
   change(()=>g[4]=date);
-}function editRate(){let d=D(),v=prompt('Valor por jogo (apenas próximos jogos)',fieldRate(d));if(v===null||!v.trim())return;let n=Number(v.replace(',','.'));if(!Number.isFinite(n)||n<0)return alert('Valor inválido');change(()=>d.rate=n)}function totals(d){let m=d.p.reduce((s,p)=>s+sum(p.m),0),f=Object.entries(d.f),extra=sum(d.f['Outras Entradas/Saldos']||[]),expenses=f.filter(([k])=>k!=='Outras Entradas/Saldos'&&k!=='Receita do Mês').reduce((s,[k,v])=>s+(k==='Horário (Campo)'?Array.from({length:12},(_,i)=>fieldCost(d,i)).reduce((a,b)=>a+b,0):sum(v)),0),fine=d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0);return [m,extra,fine,expenses,m+extra+fine-expenses+(d.cashAdjustment||0)+openingCash(d)]}function monthlyStatusClass(value){return value==='Isento'?'monthly-status-exempt':value==='Parou'?'monthly-status-stopped':''}function monthlyRecord(value){let className=monthlyStatusClass(value);return className?'<span class="monthly-status '+className+'">'+esc(value)+'</span>':esc(value)}function render(){incomeDraft=null;extraDraft=null;cashAdjustmentDraft=null;setAppLayout();if(typeof FutebolBilling!=="undefined"&&FutebolBilling.gate()){$('headerSettings').hidden=true;updateHeaderActions();if(!$('headerSignOut').hidden)$('nav').replaceChildren();updateNavHint();return;}if(!db){$('nav').innerHTML="";updateNavHint();$('out').innerHTML=syncPanel();return}let d=D(),p=d.p,g=d.g,html='';$('nav').innerHTML=renderNavigation();updateNavHint();if(tab==='Admin'&&typeof FutebolBilling!=='undefined')html=FutebolBilling.adminPanel();if(tab==='Resumo')html=renderSummary();if(tab==='Times')html=renderTeams();if(tab==='Jogadores')html=renderPlayers();if(tab==='Mensalidades')html=renderMonthly();if(tab==='Assadores')html=renderGrill();if(tab==='Jogos')html=renderGames();if(tab==='Contas a pagar'){html='<div class="card"><h2>Horários a pagar: '+money(pending(d))+'</h2><p>Somente pagamentos confirmados saem do caixa.</p></div>'+table(['Jogo','Valor','Situação','Ação'],g.map((x,i)=>[x,i]).filter(([x])=>playedGame(x)).map(([x,i])=>[esc(formatDateBR(x[0])),money(x[3]??100),esc(x[4]?formatDateBR(x[4]):'Pendente'),'<button onclick="payField('+i+')">'+(x[4]?'Estornar':'Confirmar pagamento')+'</button>']), 'payables-table')}if(tab==='Financeiro')html=renderFinancePeriod();if(tab==='Multas')html=renderFines();if(tab==='Presenças'){let s=d.s[day]||{};html=`<div class="card"><input type="date" value="${day}" onchange="day=this.value;render()"><p>⚠️ Pendente · ✅ Confirmado · ❎ Substituto · ❌ Ausente · 🍖 Churrasco</p><button onclick="guest()">+ Convidado</button></div>`+table(['Jogador','Presença','🍖'],p.filter(x=>x.a).map(x=>[x.t+' '+esc(x.n),`<select onchange="presence(${p.indexOf(x)},this.value)">${['⚠️','✅','❎','❌'].map(v=>`<option ${v===(s[x.n]?.status||'⚠️')?'selected':''}>${v}</option>`).join('')}</select>`, `<input type="checkbox" ${s[x.n]?.bbq?'checked':''} onchange="bbq(${p.indexOf(x)},this.checked)">`]))+`<div class="card"><textarea id="wa" readonly>${esc(wa())}</textarea><button onclick="copyWA()">Copiar lista WhatsApp</button></div>`}if(tab==='Configurações')html=syncPanel()+"<div class=\"card backup-card\"><h2>Backup dos dados</h2><button onclick=\"backup()\">Exportar backup</button> <label>Restaurar backup <input type=\"file\" accept=\".json\" onchange=\"restore(this)\"></label><p><small>Exporte um backup antes de migrar ou restaurar dados.</small></p></div>";$('out').innerHTML=viewHeading()+html}const playerFilters = {name:'',team:'',status:''};
+}function editRate(){let d=D(),v=prompt('Valor por jogo (apenas próximos jogos)',fieldRate(d));if(v===null||!v.trim())return;let n=Number(v.replace(',','.'));if(!Number.isFinite(n)||n<0)return alert('Valor inválido');change(()=>d.rate=n)}function totals(d){let m=d.p.reduce((s,p)=>s+sum(p.m),0),f=Object.entries(d.f),extra=sum(d.f['Outras Entradas/Saldos']||[]),expenses=f.filter(([k])=>k!=='Outras Entradas/Saldos'&&k!=='Receita do Mês').reduce((s,[k,v])=>s+(k==='Horário (Campo)'?Array.from({length:12},(_,i)=>fieldCost(d,i)).reduce((a,b)=>a+b,0):sum(v)),0),fine=d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0);return [m,extra,fine,expenses,m+extra+fine-expenses+(d.cashAdjustment||0)+openingCash(d)]}function monthlyStatusClass(value){return value==='Isento'?'monthly-status-exempt':value==='Parou'?'monthly-status-stopped':''}function monthlyRecord(value){let className=monthlyStatusClass(value);return className?'<span class="monthly-status '+className+'">'+esc(value)+'</span>':esc(value)}function render(){incomeDraft=null;extraDraft=null;cashAdjustmentDraft=null;setAppLayout();if(typeof FutebolBilling!=="undefined"&&FutebolBilling.gate()){$('headerSettings').hidden=true;updateHeaderActions();if(!$('headerSignOut').hidden)$('nav').replaceChildren();updateNavHint();return;}if(!db){$('nav').innerHTML="";updateNavHint();$('out').innerHTML=syncPanel();return}let d=D(),p=d.p,g=d.g,html='';$('nav').innerHTML=renderNavigation();updateNavHint();if(tab==='Admin'&&typeof FutebolBilling!=='undefined')html=FutebolBilling.adminPanel();if(tab==='Resumo')html=renderSummary();if(tab==='Times')html=renderTeams();if(tab==='Jogadores')html=renderPlayers();if(tab==='Mensalidades')html=renderMonthly();if(tab==='Assadores')html=renderGrill();if(tab==='Jogos')html=renderGames();if(tab==='Contas a pagar'){html='<div class="card"><h2>Horários a pagar: '+money(pending(d))+'</h2><p>Esta aba lista somente horários de campo. Somente pagamentos confirmados saem do caixa. Outras despesas pagas ficam no Financeiro.</p></div>'+table(['Jogo','Valor','Situação','Ação'],g.map((x,i)=>[x,i]).filter(([x])=>playedGame(x)).map(([x,i])=>[esc(formatDateBR(x[0])),money(x[3]??100),esc(x[4]?formatDateBR(x[4]):'Pendente'),'<button onclick="payField('+i+')">'+(x[4]?'Estornar':'Confirmar pagamento')+'</button>']), 'payables-table')}if(tab==='Financeiro')html=renderFinancePeriod();if(tab==='Multas')html=renderFines();if(tab==='Presenças'){let s=d.s[day]||{};html=`<div class="card"><input type="date" value="${day}" onchange="day=this.value;render()"><p>⚠️ Pendente · ✅ Confirmado · ❎ Substituto · ❌ Ausente · 🍖 Churrasco</p><button onclick="guest()">+ Convidado</button></div>`+table(['Jogador','Presença','🍖'],p.filter(x=>x.a).map(x=>[x.t+' '+esc(x.n),`<select onchange="presence(${p.indexOf(x)},this.value)">${['⚠️','✅','❎','❌'].map(v=>`<option ${v===(s[x.n]?.status||'⚠️')?'selected':''}>${v}</option>`).join('')}</select>`, `<input type="checkbox" ${s[x.n]?.bbq?'checked':''} onchange="bbq(${p.indexOf(x)},this.checked)">`]))+`<div class="card"><textarea id="wa" readonly>${esc(wa())}</textarea><button onclick="copyWA()">Copiar lista WhatsApp</button></div>`}if(tab==='Configurações')html=syncPanel()+"<div class=\"card backup-card\"><h2>Backup dos dados</h2><button onclick=\"backup()\">Exportar backup</button> <label>Restaurar backup <input type=\"file\" accept=\".json\" onchange=\"restore(this)\"></label><p><small>Exporte um backup antes de migrar ou restaurar dados.</small></p></div>";$('out').innerHTML=viewHeading()+html}const playerFilters = {name:'',team:'',status:''};
 let playerFormTrigger = null;
 function playerSearchKey(value) {
   return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('pt-BR');
@@ -279,7 +279,7 @@ function renderExtras(d,annual){
   }
   return html+(rows.length?'<ul class="income-rows">'+rows.join('')+'</ul>':'<p>Nenhuma despesa extra registrada neste período.</p>')+'</section>';
 }
-function finance(i){if(!requireViewMonth())return;let k=Object.keys(D().f)[i];if(k==='Extra'){extraForm(-1);return}if(k==='Outras Entradas/Saldos'){openIncomeForm(-1);return}let v=prompt(k,D().f[k][month]??0);if(v===null||!Number.isFinite(+v.replace(',','.'))||+v.replace(',','.')<0)return;change(()=>D().f[k][month]=+v.replace(',','.'))}let fineStatus='all';
+function finance(i){if(!requireViewMonth())return;let k=Object.keys(D().f)[i];if(k==='Extra'){extraForm(-1);return}if(k==='Outras Entradas/Saldos'){openIncomeForm(-1);return}let v=prompt(k==='Receita do Mês'?'Receita do Mês (informativa): não altera o saldo do caixa. Para registrar dinheiro recebido, use Outras entradas.':k,D().f[k][month]??0);if(v===null||!Number.isFinite(+v.replace(',','.'))||+v.replace(',','.')<0)return;change(()=>D().f[k][month]=+v.replace(',','.'))}let fineStatus='all';
 function renderFines(){
   const fines=D().fine, editable=canEdit();
   const visible=fines.map((row,i)=>({row,i})).filter(({row})=>fineStatus==='all'||(fineStatus==='paid')===!!row.paid);
@@ -405,18 +405,27 @@ function focusPeriodControl(id) {
   if (control && !control.disabled) control.focus({preventScroll:true});
   else document.querySelector('.period-picker select')?.focus({preventScroll:true});
 }
+function activeFinanceDraft() {
+  return tab==='Financeiro' ? (incomeDraft||extraDraft||cashAdjustmentDraft) : null;
+}
+function confirmFinanceNavigation(action) {
+  if(!activeFinanceDraft())return true;
+  if(!confirm(action+' e descartar o formulário financeiro ainda não salvo?'))return false;
+  incomeDraft=extraDraft=cashAdjustmentDraft=null;
+  return true;
+}
 function applyPeriod(target, id) {
-  if (!target) return;
+  if (!target||!confirmFinanceNavigation('Trocar o período')) return;
   if (Y() !== target.year) { $('year').value = target.year; day = target.year + '-01-01'; }
   setViewMonth(target.month);
   focusPeriodControl(id);
 }
 function stepPeriod(step,id) { applyPeriod(periodTarget(step),id); }
 function currentPeriod(id) { applyPeriod(periodNow(),id); }
-function annualFinancePeriod(id) { setViewMonth(-1);focusPeriodControl(id); }
+function annualFinancePeriod(id) { if(setViewMonth(-1)!==false)focusPeriodControl(id); }
 function showFinanceClosing() {
   if(tab!=='Financeiro')return;
-  if(month!==-1&&month!==11)setViewMonth(-1);
+  if(month!==-1&&month!==11&&setViewMonth(-1)===false)return;
   const heading=$('carry-heading');
   heading?.scrollIntoView({block:'start'});heading?.focus({preventScroll:true});
 }
@@ -452,6 +461,8 @@ function restoreViewPreferences() {
 }
 function selectExercise(year) {
   if (!['2026','2027'].includes(year)) return;
+  const draft=activeFinanceDraft();
+  if(draft&&!confirmFinanceNavigation('Trocar o exercício')){$('year').value=draft.year;return;}
   $('year').value = year;day = year + '-01-01';saveViewPreferences();render();
 }
 const primaryNavTabs=['Resumo','Jogos','Jogadores','Financeiro'];
@@ -481,6 +492,7 @@ function selectQuickTab(picker) {
 }
 function selectTab(name) {
   if (!tabs.includes(name)) return;
+  if(!confirmFinanceNavigation('Trocar de seção'))return;
   if (tab === 'Jogos' && $('gd')) {
     if (name === tab || !mayDiscardGameDraft('Sair de Jogos')) return;
   }
@@ -501,6 +513,7 @@ window.addEventListener('resize', updateNavHint);
 function setViewMonth(value) {
   if (!/^(?:-1|[0-9]|10|11)$/.test(String(value))) return;
   const next = Number(value);if (!validViewMonth(next)) return;
+  if(!confirmFinanceNavigation('Trocar o período')){const selector=$('financeMonth');if(selector)selector.value=String(month);return false;}
   month = next;saveViewPreferences();render();
 }
 function requireViewMonth() {
@@ -625,7 +638,7 @@ function yearCarryInfo(year){
   return {year:String(year),next,source,target,amount,record,invalid,owed:incomeCents(pending(source)),existingCash:sum(target.f['Outras Entradas/Saldos']||[]),nextBalance:totals(target)[4]};
 }
 function goToYearClosing(year){
-  if(!db?.[year])return;
+  if(!db?.[year]||!confirmFinanceNavigation('Revisar fechamento de outro exercício'))return;
   month=-1;selectExercise(year);
 }
 function confirmCarryover(){
@@ -809,7 +822,7 @@ function renderFinancePeriod() {
   html += renderCashAdjustments(d);
   html += table(['Categoria',annual ? 'Total no ano' : 'Valor','Editar'],Object.entries(d.f).map(([key,values],index) => {
     const value = key === 'Horário (Campo)' ? (annual ? sum(months.map((_,m) => fieldCost(d,m))) : fieldCost(d,month)) : annual ? sum(values) : values[month] || 0;
-    return [esc(key)+(key==='Outras Entradas/Saldos'?'<br><small>Somente caixa</small>':''),money(value),key === 'Horário (Campo)' ? 'Automático' : annual ? '<small>Selecione um mês</small>' : key === 'Outras Entradas/Saldos' ? '<button type="button" onclick="showIncomeDetails()">Ver entradas</button>' : key === 'Extra' ? '<button type="button" onclick="showExtraDetails()">Ver despesas</button>' : '<button onclick="finance(' + index + ')">Editar</button>'];
+    return [esc(key)+(key==='Outras Entradas/Saldos'?'<br><small>Somente caixa</small>':key==='Receita do Mês'?'<br><small>Informativa · não altera o saldo do caixa</small>':''),money(value),key === 'Horário (Campo)' ? 'Automático' : annual ? '<small>Selecione um mês</small>' : key === 'Outras Entradas/Saldos' ? '<button type="button" onclick="showIncomeDetails()">Ver entradas</button>' : key === 'Extra' ? '<button type="button" onclick="showExtraDetails()">Ver despesas</button>' : '<button onclick="finance(' + index + ')">Editar</button>'];
   }).concat([['Multas recebidas (ano)',money(d.fine.reduce((total,fine) => total + (fine.paid ? fine.v : 0),0)),'Automático']]), 'finance-category-table');
   return html + renderOtherIncome(d,annual) + renderExtras(d,annual);
 }
@@ -920,6 +933,7 @@ function renderSummary() {
     d.p.filter(player => player.a).length + ' jogadores ativos</span><span>Exercício ' + Y() + '</span></div>' +
     '<h2 class="section-heading">Desempenho dos times</h2>';
   const opening=openingRecord(d),previous=String(Number(Y())-1),prior=yearCarryInfo(previous);
+  if(!d.p.length&&!d.g.length)html='<section class="card"><h2>Comece pelos jogadores</h2><p>Cadastre o primeiro jogador para montar os times e registrar os jogos do seu grupo.</p><button type="button" onclick="selectTab(\'Jogadores\')">Ir para Jogadores</button></section>'+html;
   const review=d.openingBalance!=null&&(!opening||opening.fromYear!==previous||prior&&(prior.amount!==opening.amountCents||prior.owed!==0));
   if(review)html+='<p class="card income-warning">Saldo inicial a conferir. Revise o fechamento do exercício anterior em Financeiro.</p>';
   return html + renderSeasonResult(d) + renderStandings(d);
@@ -1245,6 +1259,6 @@ function grillDelete(index) {
     change(() => grillSaveRows(grillRows().filter((row, rowIndex) => rowIndex !== index)));
   }
 }
-</script><script src="futebol-times.js?v=20261214-times2" defer></script><script src="futebol-billing.js?v=20261222-navmobile1" defer></script><script src="futebol-neon.js?v=20261222-democta1" defer></script></body></html>
+</script><script src="futebol-times.js?v=20261222-financeguard1" defer></script><script src="futebol-billing.js?v=20261222-navmobile1" defer></script><script src="futebol-neon.js?v=20261222-democta1" defer></script></body></html>
 
 
