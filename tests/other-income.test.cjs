@@ -5,7 +5,7 @@ const src=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
 const start=src.indexOf('function incomeCents'),end=src.indexOf('function renderFinancePeriod',start);
 assert.ok(start>=0&&end>start);
 function setup(){
- const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,{value:'',innerHTML:'',textContent:'',hidden:true,focus(){},scrollIntoView(){},replaceChildren(){this.innerHTML='';}});return nodes.get(id)};
+ const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='income-cash'?'yes':'',innerHTML:'',textContent:'',hidden:true,focus(){},scrollIntoView(){},replaceChildren(){this.innerHTML='';}});return nodes.get(id)};
  const year=()=>({f:{'Outras Entradas/Saldos':Array(12).fill(null)}}),db={'2026':year(),'2027':year()};
  const context=vm.createContext({db,$:el,months:['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'],money:v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),sum:a=>a.reduce((n,x)=>n+(x||0),0),esc:x=>String(x).replace(/[<&"']/g,c=>({'<':'&lt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c])),confirm:()=>true});
  vm.runInContext("let year='2027',month=0,tab='Financeiro',saves=0,editable=true;const Y=()=>year,D=()=>db[year],canEdit=()=>editable,requireViewMonth=()=>month>=0&&month<=11,change=fn=>{if(editable){fn();saves++}};",context);
@@ -49,4 +49,15 @@ test('stale draft, changed months and blocked access cannot save',()=>{
  const a=setup();a.run('openIncomeForm(-1);month=1');a.el('income-description').value='A';a.el('income-value').value='100';a.run('saveIncome({preventDefault(){}})');assert.equal(a.run('saves'),0);
  a.run('month=0;openIncomeForm(-1)');a.db['2027'].f['Outras Entradas/Saldos'][0]=120;a.run('saveIncome({preventDefault(){}})');assert.equal(a.run('saves'),0);
  a.run('openIncomeForm(-1);editable=false;saveIncome({preventDefault(){}});deleteIncome(0)');assert.equal(a.run('saves'),0);
+});
+
+test('chopp in kind is stored without changing $500 cash, with explicit edit and deletion',()=>{
+ const a=setup();a.db['2027'].f['Outras Entradas/Saldos'][0]=500;
+ a.run('openIncomeForm(-1)');a.el('income-description').value='Chopp do encerramento';a.el('income-value').value='500';a.el('income-cash').value='no';a.run('saveIncome({preventDefault(){}})');
+ assert.equal(a.db['2027'].f['Outras Entradas/Saldos'][0],500);assert.equal(a.db['2027'].otherIncome[0].length,1);assert.equal(a.db['2027'].otherIncomeNonCash[0][0].value,500);
+ let html=a.run('renderOtherIncome(D(),false)');assert.match(html,/Patrocínios sem caixa/);assert.match(html,/Sem movimentação de caixa/);
+ a.run('openIncomeForm(1)');assert.match(a.el('income-form').innerHTML,/value="no" selected/);a.el('income-cash').value='yes';a.run('saveIncome({preventDefault(){}})');assert.equal(a.db['2027'].f['Outras Entradas/Saldos'][0],1000);assert.equal(a.db['2027'].otherIncomeNonCash[0].length,0);
+ a.run('openIncomeForm(1)');a.el('income-cash').value='no';a.run('saveIncome({preventDefault(){}})');assert.equal(a.db['2027'].f['Outras Entradas/Saldos'][0],500);
+ a.run('month=-1');html=a.run('renderOtherIncome(D(),true)');assert.match(html,/Patrocínios sem caixa/);assert.match(html,/Chopp do encerramento/);
+ a.run('month=0;deleteIncome(1)');assert.equal(a.db['2027'].f['Outras Entradas/Saldos'][0],500);assert.equal(a.db['2027'].otherIncomeNonCash[0].length,0);
 });
