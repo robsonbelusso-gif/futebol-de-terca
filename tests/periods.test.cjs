@@ -4,8 +4,11 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'..');
 function app(){
   const nodes=new Map(),stored=new Map(),alerts=[];
-  const el=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='year'?'2026':'',innerHTML:'',addEventListener(){},focus(){}});return nodes.get(id)};
+  const el=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='year'?'2026':'',innerHTML:'',attributes:{},setAttribute(k,v){this.attributes[k]=String(v)},addEventListener(){},focus(){}});return nodes.get(id)};
   const ctx=vm.createContext({document:{getElementById:el},localStorage:{getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v)},Intl,setTimeout,clearTimeout,alert:s=>alerts.push(s),prompt(){throw Error('Unexpected prompt')}});
+  // Browser event subscriptions are registered but not dispatched in unit fixtures.
+  require('./vm-browser-fixture.cjs').browserSurface(ctx);
+  ctx.navigator={onLine:false}; // Offline startup; preferences are local and no network is needed.
   new vm.Script(fs.readFileSync(path.join(root,'index.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1]).runInContext(ctx);
   new vm.Script(fs.readFileSync(path.join(root,'futebol-times.js'),'utf8')).runInContext(ctx);
   const neon=fs.readFileSync(path.join(root,'futebol-neon.js'),'utf8');new vm.Script(neon.slice(0,neon.lastIndexOf('\nstartApp();'))).runInContext(ctx);
@@ -45,7 +48,7 @@ test('invalid period and tab values are ignored',()=>{
   const a=app();a.run("setViewMonth('bad');setViewMonth('12');setViewMonth('');selectExercise('2099');selectTab('Unknown')");assert.equal(a.run('month'),-1);assert.equal(a.run('tab'),'Resumo');assert.equal(a.el('year').value,'2026');
 });
 test('field payment date remains valid when viewing the full year',()=>{
-  const a=app();a.run("D().g=[['2026-12-08',1,0,100,null]];let defaultDate;prompt=(label,value)=>{defaultDate=value;return null};payField(0)");assert.equal(a.run('defaultDate'),'2026-12-01');
+  const a=app();a.run("D().g=[['2026-12-08',1,0,100,null]];fieldPaymentToday=()=> '2026-12-22';let defaultDate;prompt=(label,value)=>{defaultDate=value;return null};let old=JSON.stringify(db);payField(0)");assert.equal(a.run('defaultDate'),'2026-12-22');assert.equal(a.run('JSON.stringify(db)'),a.run('old'));assert.equal(a.run('saves'),0);
 });
 test('annual sentinel is never treated as a credit installment',()=>{
   const a=app();assert.equal(a.run("creditMonth({creditId:'chope-2026'},'2027',-1)"),false);
