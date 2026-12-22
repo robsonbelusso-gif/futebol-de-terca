@@ -39,6 +39,8 @@ const FutebolBilling = {
       this.adminUnavailable = false;
       const badge = document.getElementById('billingAlertCount');
       if (badge) badge.textContent = String(overview.alerts);
+      const mobileBadge = document.getElementById('mobileBillingAlert');
+      if (mobileBadge) { mobileBadge.textContent = '🔔 ' + String(overview.alerts); mobileBadge.hidden = !overview.alerts; }
     } catch (error) {
       if (actor === session && this.subscription?.is_admin && seq === this.adminSequence) this.adminUnavailable = true;
       throw error;
