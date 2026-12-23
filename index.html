@@ -91,6 +91,20 @@ function payField(i){
   change(()=>g[4]=date);
 }function editRate(){let d=D(),v=prompt('Valor por jogo (apenas próximos jogos)',fieldRate(d));if(v===null||!v.trim())return;let n=Number(v.replace(',','.'));if(!Number.isFinite(n)||n<0)return alert('Valor inválido');change(()=>d.rate=n)}function totals(d){let m=d.p.reduce((s,p)=>s+sum(p.m),0),f=Object.entries(d.f),extra=sum(d.f['Outras Entradas/Saldos']||[]),expenses=f.filter(([k])=>k!=='Outras Entradas/Saldos'&&k!=='Receita do Mês').reduce((s,[k,v])=>s+(k==='Horário (Campo)'?Array.from({length:12},(_,i)=>fieldCost(d,i)).reduce((a,b)=>a+b,0):sum(v)),0),fine=d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0);return [m,extra,fine,expenses,m+extra+fine-expenses+(d.cashAdjustment||0)+openingCash(d)]}function monthlyStatusClass(value){return value==='Isento'?'monthly-status-exempt':value==='Parou'?'monthly-status-stopped':''}function monthlyRecord(value){let className=monthlyStatusClass(value);return className?'<span class="monthly-status '+className+'">'+esc(value)+'</span>':esc(value)}function render(){incomeDraft=null;extraDraft=null;cashAdjustmentDraft=null;setAppLayout();if(typeof FutebolBilling!=="undefined"&&FutebolBilling.gate()){$('headerSettings').hidden=true;updateHeaderActions();if(!$('headerSignOut').hidden)$('nav').replaceChildren();updateNavHint();return;}if(!db){$('nav').innerHTML="";updateNavHint();$('out').innerHTML=syncPanel();return}let d=D(),p=d.p,g=d.g,html='';$('nav').innerHTML=renderNavigation();updateNavHint();if(tab==='Admin'&&typeof FutebolBilling!=='undefined')html=FutebolBilling.adminPanel();if(tab==='Resumo')html=renderSummary();if(tab==='Times')html=renderTeams();if(tab==='Jogadores')html=renderPlayers();if(tab==='Mensalidades')html=renderMonthly();if(tab==='Assadores')html=renderGrill();if(tab==='Jogos')html=renderGames();if(tab==='Contas a pagar')html=renderPayables();if(tab==='Financeiro')html=renderFinancePeriod();if(tab==='Multas')html=renderFines();if(tab==='Presenças'){let s=d.s[day]||{};html=`<div class="card"><input type="date" value="${day}" onchange="day=this.value;render()"><p>⚠️ Pendente · ✅ Confirmado · ❎ Substituto · ❌ Ausente · 🍖 Churrasco</p><button onclick="guest()">+ Convidado</button></div>`+table(['Jogador','Presença','🍖'],p.filter(x=>x.a).map(x=>[x.t+' '+esc(x.n),`<select onchange="presence(${p.indexOf(x)},this.value)">${['⚠️','✅','❎','❌'].map(v=>`<option ${v===(s[x.n]?.status||'⚠️')?'selected':''}>${v}</option>`).join('')}</select>`, `<input type="checkbox" ${s[x.n]?.bbq?'checked':''} onchange="bbq(${p.indexOf(x)},this.checked)">`]))+`<div class="card"><textarea id="wa" readonly>${esc(wa())}</textarea><button onclick="copyWA()">Copiar lista WhatsApp</button></div>`}if(tab==='Configurações')html=syncPanel()+"<div class=\"card backup-card\"><h2>Backup dos dados</h2><button onclick=\"backup()\">Exportar backup</button> <label>Restaurar backup <input type=\"file\" accept=\".json\" onchange=\"restore(this)\"></label><p><small>Exporte um backup antes de migrar ou restaurar dados.</small></p></div>";$('out').innerHTML=viewHeading()+html}const playerFilters = {name:'',team:'',status:''};
 let playerFormTrigger = null;
+let playerDraftBaseline = null;
+const playerDraftFields = ['player-name','player-team','player-status'];
+function hasPlayerDraft() {
+  return !!playerDraftBaseline && !!$('player-name');
+}
+function mayDiscardPlayerDraft(action) {
+  if (!hasPlayerDraft()) return true;
+  const dirty = playerDraftFields.some((id,index) => $(id).value !== playerDraftBaseline.values[index]);
+  return !dirty || confirm(action + ' e descartar as alterações não salvas deste jogador?');
+}
+function clearPlayerDraft() {
+  playerDraftBaseline = null;
+  playerFormTrigger = null;
+}
 function playerSearchKey(value) {
   return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('pt-BR');
 }
@@ -141,7 +155,7 @@ function clearPlayerFilters() {
   $('player-search').focus();
 }
 function openPlayerForm(i,trigger) {
-  if (!canEdit()) return;
+  if (!canEdit() || !mayDiscardPlayerDraft('Abrir outro formulário')) return;
   playerFormTrigger = trigger;
   const player = D().p[i], name = player?.n ?? '';
   const teams = [['🔵',teamName('🔵')],['🔴',teamName('🔴')]];
@@ -151,12 +165,14 @@ function openPlayerForm(i,trigger) {
     '</select></div><div class="player-field"><label for="player-status">Situação</label><select id="player-status">' +
     playerOptions([['active','Ativo'],['inactive','Inativo']],player && !player.a ? 'inactive' : 'active') +
     '</select></div></div><p id="player-form-error" role="alert" hidden></p><div class="player-edit-actions"><button type="submit" class="primary-button">Salvar jogador</button><button type="button" onclick="cancelPlayerForm()">Cancelar</button></div></form>';
+  playerDraftBaseline = {year:Y(),values:playerDraftFields.map(id=>$(id).value)};
   $('player-name').focus();
 }
 function cancelPlayerForm() {
+  if (!mayDiscardPlayerDraft('Cancelar a edição')) return;
   $('player-form').replaceChildren();
   (playerFormTrigger?.isConnected ? playerFormTrigger : $('player-new')).focus({preventScroll:true});
-  playerFormTrigger = null;
+  clearPlayerDraft();
 }
 function savePlayer(event,i) {
   event.preventDefault();
@@ -174,7 +190,7 @@ function savePlayer(event,i) {
   const savedIndex=player ? i : players.length;
   change(()=>{if(player)Object.assign(player,fields);else players.push({...fields,v:50,m:Array(12).fill(null)});});
   (document.querySelector('[data-player-edit="' + savedIndex + '"]') || $('player-new'))?.focus({preventScroll:true});
-  playerFormTrigger=null;
+  clearPlayerDraft();
 }
 function paySelect(i,v){if(!requireViewMonth())return;if(creditMonth(D().p[i],Y(),month)&&!(typeof D().p[i].m[month]==='number'&&v===''))return alert('Esta mensalidade usa o crédito do chope.');change(()=>D().p[i].m[month]=v===''?null:v==='Isento'||v==='Parou'?v:Number(v))}function pay(i){if(!requireViewMonth())return;let p=D().p[i],v=prompt('Valor recebido, Isento, Parou ou vazio para limpar',p.m[month]??(p.v||'Isento'));if(v===null)return;let x=v.trim();if(x&&!['Isento','Parou'].includes(x)&&(!Number.isFinite(+x.replace(',','.'))||+x.replace(',','.')<0))return alert('Valor inválido');change(()=>p.m[month]=!x?null:['Isento','Parou'].includes(x)?x:+x.replace(',','.'))}
 let gameFormTrigger;
@@ -485,6 +501,14 @@ function selectExercise(year) {
   if (!['2026','2027'].includes(year)) return;
   const draft=activeFinanceDraft();
   if(draft&&!confirmFinanceNavigation('Trocar o exercício')){$('year').value=draft.year;return;}
+  if (tab === 'Jogadores' && hasPlayerDraft()) {
+    if (year === playerDraftBaseline.year) return;
+    if (!mayDiscardPlayerDraft('Trocar o exercício')) {
+      $('year').value = playerDraftBaseline.year;
+      return;
+    }
+    clearPlayerDraft();
+  }
   $('year').value = year;day = year + '-01-01';saveViewPreferences();render();
 }
 const primaryNavTabs=['Resumo','Jogos','Jogadores','Financeiro'];
@@ -515,6 +539,10 @@ function selectQuickTab(picker) {
 function selectTab(name) {
   if (!tabs.includes(name)) return;
   if(!confirmFinanceNavigation('Trocar de seção'))return;
+  if (tab === 'Jogadores' && hasPlayerDraft()) {
+    if (name === tab || !mayDiscardPlayerDraft('Sair de Jogadores')) return;
+    clearPlayerDraft();
+  }
   if (tab === 'Jogos' && $('gd')) {
     if (name === tab || !mayDiscardGameDraft('Sair de Jogos')) return;
   }
