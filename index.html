@@ -1105,6 +1105,7 @@ function grillSeed() { return []; }
 
 let grillListOpen = false;
 let grillListMonth = 'all';
+let grillCopyAttempt = 0;
 const grillMonthNames = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
 function grillWhatsAppText(filter = 'all') {
@@ -1119,7 +1120,7 @@ function grillWhatsAppText(filter = 'all') {
 }
 
 function renderGrillList() {
-  return '<section class="grill-share-panel"><h3>Lista para WhatsApp</h3><div class="grill-share-controls"><label>Mês da lista <select aria-label="Mês da lista" onchange="setGrillListMonth(this.value)">' +
+  return '<section class="grill-share-panel"><h3>Lista para WhatsApp</h3><div class="grill-share-controls"><label>Mês da lista <select id="grillListPeriod" aria-label="Mês da lista" onchange="setGrillListMonth(this.value)">' +
     '<option value="all" ' + (grillListMonth === 'all' ? 'selected' : '') + '>Ano todo</option>' +
     grillMonthNames.map((name,index) => '<option value="' + index + '" ' + (String(index) === grillListMonth ? 'selected' : '') + '>' + name + '</option>').join('') +
     '</select></label><button type="button" class="primary-button" onclick="copyGrillList()">Copiar lista</button></div>' +
@@ -1139,20 +1140,27 @@ function toggleGrillList() {
 
 function setGrillListMonth(value) {
   if (value !== 'all' && !/^(?:[0-9]|10|11)$/.test(value)) return;
+  if (grillListMonth === value) return;
   grillListMonth = value;
-  const panel = $('grillSharePanel');
-  if (panel) panel.innerHTML = renderGrillList();
+  grillCopyAttempt++;
+  const box = $('grillListText'), feedback = $('grillListFeedback');
+  if (box) box.value = grillWhatsAppText(value);
+  if (feedback) feedback.textContent = '';
 }
 
 async function copyGrillList() {
   const text = grillWhatsAppText(grillListMonth), box = $('grillListText');
   if (!box) return;
   box.value = text;
+  const attempt = ++grillCopyAttempt;
+  const isCurrent = () => attempt === grillCopyAttempt && $('grillListText') === box;
   try {
     await navigator.clipboard.writeText(text);
+    if (!isCurrent()) return;
     const feedback = $('grillListFeedback');
     if (feedback) feedback.textContent = 'Lista copiada! Abra o WhatsApp e cole na conversa.';
   } catch {
+    if (!isCurrent()) return;
     box.focus();box.select();box.setSelectionRange(0, text.length);
     const feedback = $('grillListFeedback');
     if (feedback) feedback.textContent = 'Selecione Copiar no menu do aparelho e depois cole no WhatsApp.';
