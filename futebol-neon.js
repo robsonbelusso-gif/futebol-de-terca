@@ -439,7 +439,7 @@ async function sync() {
         render();
       }
     } else if (cache?.revision !== remote.revision || mode !== 'ready') {
-      if (mode !== 'ready' || (!document.querySelector('#gameForm:not(:empty), #fineForm:not(:empty), #grillForm:not(:empty), #teamPositionPicker') &&
+      if (mode !== 'ready' || (!document.querySelector('#gameForm:not(:empty), #fineForm:not(:empty), #grillForm:not(:empty), #teamPositionPicker, #player-form:not(:empty)') &&
           !document.activeElement?.matches('input, select, textarea'))) showRemote(remote);
       else status('Atualização disponível no servidor · finalize a edição');
     } else {
