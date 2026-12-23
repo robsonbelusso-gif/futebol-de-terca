@@ -16,6 +16,12 @@
 .statement-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .statement-head h2,.statement-head p{margin:0 0 6px}.statement-kicker{font-size:.75rem;font-weight:700;letter-spacing:.025em;text-transform:uppercase;color:#53677c}
 .statement-print{min-height:44px;white-space:normal;font-weight:650}
+.statement-share{margin:.8rem 0;padding:.6rem .75rem;border:1px solid currentColor;border-radius:.6rem}
+.statement-share summary{min-height:44px;padding:.55rem 0;cursor:pointer;font-weight:650}
+.statement-share summary:focus-visible,.statement-share textarea:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.statement-share button{min-height:44px}
+.statement-share textarea{display:block;box-sizing:border-box;width:100%;min-height:9rem;margin:.6rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.statement-share [role=status]:empty{margin:0}
 .statement-overview{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;margin-top:12px}
 .statement-ledger,.statement-side{margin:0;min-width:0}.statement-ledger{padding:10px 12px;border:1px solid #dbe3ec;border-radius:12px}
 .statement-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:8px;padding:9px 0;border-bottom:1px solid #e2e8f0}
@@ -32,7 +38,7 @@
 @media(max-width:680px){.statement-short-label{display:inline;text-decoration:none}.statement-wide-label{display:none}.statement-overview{grid-template-columns:1fr}.statement-head h2{font-size:1.2rem}.statement-months th,.statement-months td{font-size:.74rem;padding:8px 2px}.statement-months th:first-child{width:17%}.statement-months th{font-size:.69rem;letter-spacing:0;text-transform:none;white-space:nowrap}.statement-line{font-size:.9rem}.statement-ledger{padding:8px}}
 @media print{
 body:has(#annual-statement){background:white;color:black}
-body:has(#annual-statement)>:not(main),body:has(#annual-statement) main>:not(#out),body:has(#annual-statement) #out>:not(#annual-statement),#annual-statement .statement-print{display:none!important}
+body:has(#annual-statement)>:not(main),body:has(#annual-statement) main>:not(#out),body:has(#annual-statement) #out>:not(#annual-statement),#annual-statement .statement-print,#annual-statement .statement-share{display:none!important}
 body:has(#annual-statement) main,body:has(#annual-statement) #out{margin:0!important;padding:0!important;width:auto!important;max-width:none!important}
 #annual-statement{margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;overflow:visible!important}
 #annual-statement .statement-overview{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
@@ -780,6 +786,46 @@ function annualStatement(d,year){
     outstandingFines:d.fine.reduce((sum,item)=>sum+(item.paid?0:num(item.v)),0),rows,cashDetails,expenseCategories,benefits,totalBenefits,benefitNotes,discrepancies,monthlyMatches,
     adjustmentState:cashAdjustmentState(d)};
 }
+function annualShareText(r, year, openingNeedsReview) {
+  const summary = [
+    'Prestação de contas · ' + year,
+    '',
+    'Saldo inicial transportado: ' + money(r.opening),
+    'Entradas em dinheiro: ' + money(r.income),
+    'Despesas pagas: ' + money(-r.expenses),
+    'Ajustes de conciliação: ' + money(r.adjustment),
+    'Saldo atual do exercício: ' + money(r.balance),
+    '',
+    'Horários pendentes: ' + money(r.owed),
+    'Saldo após quitar os horários: ' + money(r.projected),
+    'Multas ainda a receber: ' + money(r.outstandingFines),
+    'Patrocínios e benefícios sem caixa: ' + money(r.totalBenefits),
+    '',
+    'Pendências, multas ainda a receber e benefícios sem caixa não entram no saldo atual.'
+  ];
+  if (openingNeedsReview || r.adjustmentState.conflict || r.discrepancies.length || !r.monthlyMatches || r.benefitNotes.some(note => note.includes('confira'))) {
+    summary.push('Há referências ou detalhes a conferir no relatório completo.');
+  }
+  return summary.join('\n');
+}
+function renderAnnualShare(r, year, openingNeedsReview) {
+  return '<details class="statement-share"><summary>Resumo para compartilhar</summary>' +
+    '<p class="statement-note">Só inclui valores totais, sem nomes nem descrições de lançamentos. Nada é enviado pelo app.</p>' +
+    '<label for="annual-share-text">Texto do resumo</label><textarea id="annual-share-text" readonly>' + esc(annualShareText(r,year,openingNeedsReview)) +
+    '</textarea><button type="button" onclick="copyAnnualShare(this)">Copiar resumo anual</button><p role="status"></p></details>';
+}
+async function copyAnnualShare(button) {
+  const panel=button.closest('details'),box=panel?.querySelector('textarea'),feedback=panel?.querySelector('[role="status"]');
+  if (!box || !feedback) return;
+  try {
+    await navigator.clipboard.writeText(box.value);
+    if (panel.isConnected && panel.open) feedback.textContent='Resumo copiado. Nenhuma mensagem foi enviada.';
+  } catch {
+    if (!panel.isConnected || !panel.open) return;
+    box.focus();box.select();box.setSelectionRange(0,box.value.length);
+    feedback.textContent='Não foi possível copiar automaticamente. Use Copiar no menu do aparelho.';
+  }
+}
 function renderAnnualStatement(d){
   const year=Y(),r=annualStatement(d,year);
   const line=(label,value,cls='')=>'<div class="statement-line '+cls+'"><dt>'+esc(label)+'</dt><dd>'+money(value)+'</dd></div>';
@@ -793,7 +839,9 @@ function renderAnnualStatement(d){
     '<div class="statement-breakdown"><p>Mensalidades: '+money(r.monthly)+'<br>Outras entradas: '+money(r.other)+'<br>Multas recebidas: '+money(r.fines)+'</p></div>'+
     line('Despesas pagas',-r.expenses,'statement-expense')+line('Ajustes de conciliação',r.adjustment)+line('Saldo atual do exercício',r.balance,'statement-balance')+'</dl>'+
     '<div class="statement-side"><dl class="statement-ledger">'+line('Horários pendentes',r.owed)+line('Saldo após quitar',r.projected,'statement-projection')+line('Multas ainda a receber',r.outstandingFines)+'</dl><p class="statement-note">Pendências e valores a receber não alteram o caixa até confirmação.</p></div></div>';
-  if(d.openingBalance!=null&&!openingRecord(d))html+='<p class="income-warning">Saldo inicial com referência a conferir. Veja Encerramento do caixa.</p>';
+  const openingNeedsReview=d.openingBalance!=null&&!openingRecord(d);
+  html+=renderAnnualShare(r,year,openingNeedsReview);
+  if(openingNeedsReview)html+='<p class="income-warning">Saldo inicial com referência a conferir. Veja Encerramento do caixa.</p>';
   html+='<div class="statement-subsection"><h3>Outras entradas em dinheiro · '+money(r.other)+'</h3><p>Patrocínios e outras entradas que movimentam caixa. Mensalidades e multas já constam no resumo.</p>'+
     (r.cashDetails.length?'<ul class="statement-list">'+r.cashDetails.map(item=>list(months[item.m]+' · '+item.description,item.value)).join('')+'</ul>':'<p>Nenhuma entrada com detalhe conciliado neste exercício.</p>')+'</div>';
   html+='<div class="statement-subsection"><h3>Despesas pagas por categoria · '+money(r.expenses)+'</h3>'+
