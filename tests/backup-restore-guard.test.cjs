@@ -116,8 +116,8 @@ test('recovery copy storage failure cancels before replacing current records',as
 });
 
 test('unexpected normalization failure restores prior live references and stored configuration, never calls save',async()=>{
- const a=setup();a.run("localStorage.setItem(privateConfigKey,'before');normalize=data=>{db=data;privateConfig=data._appConfig;initial={};localStorage.setItem(privateConfigKey,'changed');throw Error('unexpected')};");
+ const a=setup();a.run("localStorage.setItem(scopedConfigKey(),'before');normalize=data=>{db=data;privateConfig=data._appConfig;initial={};localStorage.setItem(scopedConfigKey(),'changed');throw Error('unexpected')};");
  await a.restore(fixture());
  assert.equal(a.run('db===original'),true);assert.equal(a.run('privateConfig===original._appConfig'),true);assert.equal(a.run('initial===original._appConfig.calculationBaseline'),true);
- assert.equal(a.storage.get('private'),'before');assert.equal(a.run('saves'),0);assert.match(a.alerts[0],/dados anteriores foram preservados/);
+ assert.equal(a.storage.get('private:mock-owner'),'before');assert.equal(a.run('saves'),0);assert.match(a.alerts[0],/dados anteriores foram preservados/);
 });

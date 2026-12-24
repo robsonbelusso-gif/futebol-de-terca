@@ -30,6 +30,7 @@ const cashCorrection = 29;
 const creditAmount = 500;
 const installment = 50;
 const clone = value => JSON.parse(JSON.stringify(value));
+const scopedConfigKey = () => account ? privateConfigKey + ':' + account : privateConfigKey;
 const read = key => {
   try { return JSON.parse(localStorage.getItem(key)); }
   catch { return null; }
@@ -77,7 +78,7 @@ function normalize(data) {
   data._appConfig = config;
   privateConfig = config;
   initial = config.calculationBaseline;
-  try { write(privateConfigKey, config); } catch {}
+  try { write(scopedConfigKey(), config); } catch {}
   db = data;
   for (const year of ['2026', '2027']) {
     const d = data[year];
@@ -373,20 +374,23 @@ async function saveCloud(expectedRevision, snapshot) {
   return data;
 }
 
-function openLegacy(fallback = null) {
-  const previous = read(legacyKey);
+function openLegacy(seed = null) {
+  // The original appliance-wide legacy key has no account identity.
+  // Preserve it unchanged; never display or migrate it into an authenticated
+  // group automatically. Only an account-scoped server seed is eligible here.
+  if (!seed?._appConfig?.calculationBaseline) return null;
   try {
-    return previous || fallback ? normalize(clone(previous || fallback)) : null;
+    return normalize(clone(seed));
   } catch {
-    status('Dados locais inválidos · preserve o arquivo de backup original');
-    return fallback ? normalize(clone(fallback)) : null;
+    return null;
   }
 }
 
 function showRemote(remote) {
   const received = validate(remote.payload);
+  const configured = normalize(clone(received));
   cache = { revision: remote.revision, payload: received, dirty: false };
-  db = normalize(clone(received));
+  db = configured;
   mode = 'ready';
   const normalized = !sameData(db, received);
   cache.payload = db;
@@ -460,11 +464,19 @@ async function sync() {
     refreshAdminAfterSync = typeof FutebolBilling !== 'undefined' && FutebolBilling.subscription?.is_admin;
     if (remote.payload?._appConfig) {
       privateConfig = remote.payload._appConfig;
-      try { write(privateConfigKey, privateConfig); } catch {}
+      try { write(scopedConfigKey(), privateConfig); } catch {}
     }
     if (cache && !db && privateConfig) {
       restoreCachedGroup();
       if (showProtectedCache()) return;
+    }
+    if (cache?.dirty && (!db || !privateConfig?.calculationBaseline || !cache.payload?._appConfig?.calculationBaseline)) {
+      // An old scoped draft without its own config is not safe to upload,
+      // even if the server revision matches. Wait for an authoritative
+      // configuration for this account and leave the original draft intact.
+      status('Configuração deste grupo indisponível · alterações locais preservadas');
+      render();
+      return;
     }
     if (cache?.dirty && remote.revision !== cache.revision) {
       if (sameData(remote.payload, clone(cache.payload))) {
@@ -496,13 +508,20 @@ async function sync() {
       }
       if (tab === 'Configurações') render();
     } else if (remote.revision === 0) {
-      if (mode !== 'migration') {
-        mode = 'migration';
-        const seed = (await readCloud('legacy_seed'))[0]?.legacy_seed;
+      if (mode !== 'migration' || !db) {
+        const seeds = await readCloud('legacy_seed');
         if (newlyDenied()) { requireFreshAccess(); return; }
+        if (seeds.length !== 1) {
+          rememberDenial(false);
+          status('Não foi possível validar o acesso desta conta · tente novamente');
+          render();
+          return;
+        }
+        const seed = seeds[0].legacy_seed;
+        mode = 'migration';
         db = openLegacy(seed);
         tab = 'Configurações';
-        status('Aguardando migração');
+        status(db ? 'Aguardando migração' : 'Configuração do grupo indisponível · os dados locais antigos foram preservados');
         render();
       }
     } else if (cache?.revision !== remote.revision || mode !== 'ready') {
@@ -588,9 +607,11 @@ function syncPanel() {
     '<h3>Novos grupos estão pausados</h3><p>Se você já usa o app e precisa de ajuda para acessar seu grupo, fale com o suporte.</p><p>' + supportLink + '</p>' +
     '<button onclick="leave()">Sair</button></div>';
   let actions = '<button onclick="sync()">Sincronizar agora</button>';
-  if (mode === 'migration') actions =
-    '<p>A primeira migração deve ser feita pelo ícone já instalado no iPhone. Confira os registros e exporte um backup antes de enviar. Se precisar, restaure aqui o arquivo exportado no iPhone.</p>' +
-    '<button onclick="migrate()">Migrar dados deste aparelho</button>';
+  if (mode === 'migration') actions = db ?
+    '<p>Confira os registros desta conta antes de migrar. Uma cópia antiga sem identificação de conta fica preservada neste aparelho e não é aberta automaticamente. Se tiver um backup do próprio grupo, restaure o arquivo antes de confirmar o envio.</p>' +
+    '<button onclick="migrate()">Migrar dados deste grupo</button>' :
+    '<p>Não foi possível identificar a configuração inicial desta conta. A cópia antiga permanece preservada neste aparelho. Fale com o suporte para recuperar seus dados sem misturar grupos.</p>' +
+    '<button onclick="sync()">Sincronizar agora</button>';
   if (conflicting) actions =
     '<p>Outro aparelho salvou uma versão diferente. Exporte o backup local abaixo antes de consultar a versão da nuvem.</p>' +
     '<button onclick="recoverCloud()">Guardar cópia local e abrir versão da nuvem</button>';
@@ -612,7 +633,9 @@ async function finishLogin(result, form) {
   if (!result?.user?.id) throw Error('Login indisponível');
     const data = { user: { id: result.user.id, email: result.user.email } };
     const previousAccount = read('futebol-auth-v1')?.user;
-    if (previousAccount?.email?.toLowerCase() === data.user.email?.toLowerCase()) {
+    // Email equality alone is not proof that two different account IDs own
+    // the same old cloud copy. Preserve the old key without copying it.
+    if (previousAccount?.id === data.user.id && previousAccount.email?.toLowerCase() === data.user.email?.toLowerCase()) {
       const previous = read('futebol-cloud-v1:' + previousAccount.id);
       const recovery = cachePrefix + data.user.id + ':supabase-pendente';
       if (previous?.dirty && previous.payload && !read(recovery)) {
@@ -627,7 +650,7 @@ async function finishLogin(result, form) {
     lastCacheWrite = cache;
     mode = 'loading';
     db = null;
-    privateConfig = cache?.payload?._appConfig || read(privateConfigKey);
+    privateConfig = cache?.payload?._appConfig || read(scopedConfigKey());
     if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
     openCachedGroup();
     if (!db) $('nav').innerHTML = '';
@@ -717,6 +740,7 @@ function resetLocalSession(message) {
   mode = 'local';
   db = null;
   privateConfig = null;
+  initial = null;
   status(message);
   render();
 }
@@ -725,7 +749,7 @@ function migrate() {
   if (mode !== 'migration' || !db || busy || !navigator.onLine) return;
   if (!confirm('Confirma o envio da versão exibida? No primeiro envio, escolha o iPhone com os registros mais recentes.')) return;
   try {
-    write(cachePrefix + account + ':pre-migracao', read(legacyKey) || clone(db));
+    write(cachePrefix + account + ':pre-migracao', clone(db));
     cache = { revision: 0, payload: db, dirty: true };
     if (!persist()) return;
     return sync();
@@ -924,8 +948,8 @@ async function restore(el) {
     const previousConfig=privateConfig,previousInitial=initial;
     let previousStoredConfig;
     try {
-      previousStoredConfig=localStorage.getItem(privateConfigKey);
-      if (account && mode !== 'migration') {
+      previousStoredConfig=localStorage.getItem(scopedConfigKey());
+      if (account) {
         write(cachePrefix + account + ':pre-restauracao:' + Date.now(), clone(db));
       } else {
         write(legacyKey + ':pre-restauracao:' + Date.now(), read(legacyKey) || clone(db));
@@ -938,8 +962,8 @@ async function restore(el) {
     } catch {
       db=originalDb;privateConfig=previousConfig;initial=previousInitial;
       try {
-        if(previousStoredConfig===null)localStorage.removeItem(privateConfigKey);
-        else localStorage.setItem(privateConfigKey,previousStoredConfig);
+        if(previousStoredConfig===null)localStorage.removeItem(scopedConfigKey());
+        else localStorage.setItem(scopedConfigKey(),previousStoredConfig);
       } catch {
         return alert('A restauração foi interrompida. Uma cópia anterior foi guardada, mas não foi possível confirmar a configuração local. Não limpe o armazenamento; procure o suporte.');
       }
@@ -962,9 +986,9 @@ async function restore(el) {
 
 async function startApp() {
   restoreViewPreferences();
-  privateConfig = read(privateConfigKey);
+  privateConfig = null;
   if (account) {
-    if (cache?.payload?._appConfig) privateConfig = cache.payload._appConfig;
+    privateConfig = cache?.payload?._appConfig || read(scopedConfigKey());
     if (openCachedGroup()) persist();
     else tab = 'Configurações';
     status('Conectando');
