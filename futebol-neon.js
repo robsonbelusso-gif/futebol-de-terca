@@ -3,6 +3,20 @@
 const authUrl = 'https://ep-damp-scene-bdb59b6q.neonauth.c-8.us-east-2.aws.neon.tech/neondb/auth';
 const dataUrl = 'https://ep-damp-scene-bdb59b6q.apirest.c-8.us-east-2.aws.neon.tech/neondb';
 let neonModule, neonClient;
+const neonIdentityVersion = 'tab-identity-v3';
+function identityPairReady() {
+  return typeof FutebolBilling !== 'undefined' &&
+    FutebolBilling.identityVersion === neonIdentityVersion;
+}
+function showIdentityVersionMismatch() {
+  $('nav').innerHTML = '';
+  $('out').innerHTML = '<section class="card"><h2>Atualização necessária</h2><p>Feche e reabra o aplicativo, ou recarregue a página com internet. As cópias locais foram preservadas.</p><button type="button" onclick="location.reload()">Recarregar página</button></section>';
+  $('headerSettings').hidden = true;
+  $('headerSignOut').hidden = true;
+  $('periodControl').hidden = true;
+  updateHeaderActions();
+  return true;
+}
 function loadNeonModule() {
   neonModule ??= import('https://esm.sh/@neon/neon-js@0.10.2').catch(error => {
     neonModule = null;
@@ -11,6 +25,7 @@ function loadNeonModule() {
   return neonModule;
 }
 function getNeonClient() {
+  if (!identityPairReady()) return Promise.reject(Error('Atualização necessária'));
   neonClient ??= loadNeonModule()
     .then(({ createClient }) => createClient({ auth: { url: authUrl }, dataApi: { url: dataUrl + '/rest/v1' } }))
     .catch(error => {
@@ -317,6 +332,19 @@ function showProtectedCache() {
   return true;
 }
 
+// The SDK may share authentication through browser cookies across tabs.
+function accountBindingCurrent(actor = session) {
+  if (!actor?.user?.id || actor !== session || account !== actor.user.id) return false;
+  if (read(sessionKey)?.user?.id === actor.user.id) return true;
+  // Do not sign out the SDK or erase another tab's session/cache.
+  resetLocalSession('A conta mudou em outra aba. Entre novamente para acessar seu grupo.', true);
+  return false;
+}
+
+function requireAccountBinding(actor) {
+  if (!accountBindingCurrent(actor)) throw Object.assign(Error('Sessão desta aba mudou'), { identityChanged: true });
+}
+
 function persist() {
   try {
     if (account) {
@@ -358,18 +386,24 @@ function save() {
   timer = setTimeout(sync, 450);
 }
 
-async function readCloud(columns) {
+async function readCloud(columns, actor = session) {
+  requireAccountBinding(actor);
   const client = await getNeonClient();
+  requireAccountBinding(actor);
   const { data, error, status } = await client.from('futebol_state').select(columns);
+  requireAccountBinding(actor);
   if (error) throw Object.assign(Error(error.message), { httpStatus: status });
   return data;
 }
 
-async function saveCloud(expectedRevision, snapshot) {
+async function saveCloud(expectedRevision, snapshot, actor = session) {
+  requireAccountBinding(actor);
   const client = await getNeonClient();
+  requireAccountBinding(actor);
   const { data, error, status } = await client.rpc('futebol_save_state', {
     expected_revision: expectedRevision, snapshot
   });
+  requireAccountBinding(actor);
   if (error) throw Object.assign(Error(error.message), { httpStatus: status });
   return data;
 }
@@ -403,7 +437,8 @@ function showRemote(remote) {
 }
 
 async function sync() {
-  if (!account || busy || conflicting) return;
+  if (!account || busy || conflicting || !accountBindingCurrent()) return;
+  const actor = session;
   if (!navigator.onLine) {
     showOfflineStatus();
     return;
@@ -428,6 +463,7 @@ async function sync() {
     if (typeof FutebolBilling !== 'undefined') {
       const billingWasUnknown = !FutebolBilling.subscription;
       await FutebolBilling.refresh({ includeAdmin: false });
+      requireAccountBinding(actor);
       if (FutebolBilling.subscription?.registered && !FutebolBilling.allowed()) {
         status('Assinatura vencida · confira as instruções de pagamento');
         render();
@@ -439,7 +475,8 @@ async function sync() {
       if (!billingWasUnknown && (tab === 'Admin' || tab === 'Configurações')) render();
     }
     if (showProtectedCache()) return;
-    const rows = await readCloud('revision,payload');
+    const rows = await readCloud('revision,payload', actor);
+    requireAccountBinding(actor);
     if (rows.length !== 1) {
       rememberDenial(false);
       groupRegistrationPending = rows.length === 0;
@@ -491,7 +528,8 @@ async function sync() {
     if (cache?.dirty) {
       const snapshot = clone(cache.payload);
       if (!snapshot._appConfig && privateConfig) snapshot._appConfig = privateConfig;
-      const revision = await saveCloud(cache.revision, snapshot);
+      const revision = await saveCloud(cache.revision, snapshot, actor);
+      requireAccountBinding(actor);
       if (newlyDenied()) { requireFreshAccess(); return; }
       if (revision === null) {
         conflicting = true;
@@ -509,7 +547,8 @@ async function sync() {
       if (tab === 'Configurações') render();
     } else if (remote.revision === 0) {
       if (mode !== 'migration' || !db) {
-        const seeds = await readCloud('legacy_seed');
+        const seeds = await readCloud('legacy_seed', actor);
+        requireAccountBinding(actor);
         if (newlyDenied()) { requireFreshAccess(); return; }
         if (seeds.length !== 1) {
           rememberDenial(false);
@@ -534,6 +573,7 @@ async function sync() {
     }
   } catch (error) {
     refreshAdminAfterSync = false;
+    if (error.identityChanged || !accountBindingCurrent(actor)) return;
     // The other tab may have observed a denial while this tab awaited a
     // generic network/server failure. Do not reveal the fallback in that case.
     if (!accessVerified && accessChanged() && Number(error.httpStatus) !== 401 && Number(error.httpStatus) !== 403) {
@@ -569,8 +609,8 @@ async function sync() {
     // If the verified group reused an identical cached revision, no ordinary
     // render may have happened. Replace the verification screen only after
     // the group read succeeded and a valid group is available again.
-    if ((accessWasDenied && accessVerified || billingRevealed) && db && mode === 'ready') render();
-    if (refreshAdminAfterSync) FutebolBilling.loadAdminInBackground();
+    if (actor === session && (accessWasDenied && accessVerified || billingRevealed) && db && mode === 'ready') render();
+    if (actor === session && refreshAdminAfterSync) FutebolBilling.loadAdminInBackground();
   }
 }
 
@@ -659,6 +699,22 @@ async function finishLogin(result, form) {
     await sync();
 }
 
+let loginGeneration = 0, sharedIdentityEpoch = 0;
+function beginLoginAttempt() {
+  return { generation: ++loginGeneration, epoch: sharedIdentityEpoch, shared: localStorage.getItem(sessionKey) };
+}
+function currentLoginAttempt(attempt) {
+  try {
+    return attempt && attempt.generation === loginGeneration &&
+      attempt.epoch === sharedIdentityEpoch && attempt.shared === localStorage.getItem(sessionKey);
+  } catch { return false; }
+}
+function obsoleteLogin(attempt) {
+  if (!account && attempt?.generation === loginGeneration) {
+    status('A conta mudou durante a entrada. Tente entrar novamente.');
+  }
+}
+
 async function login(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -668,11 +724,15 @@ async function login(event) {
   button.disabled = true;
   button.textContent = 'Entrando…';
   status('Verificando seu acesso…');
+  let attempt;
   try {
+    attempt = beginLoginAttempt();
     const client = await getNeonClient();
+    if (!currentLoginAttempt(attempt)) return obsoleteLogin(attempt);
     const email = String(fields.get('email') || '').trim();
     const password = String(fields.get('password') || '');
     const { data, error } = await client.auth.signIn.email({ email, password, rememberMe: true });
+    if (!currentLoginAttempt(attempt)) return obsoleteLogin(attempt);
     if (error || !data?.user?.id) {
       status(error?.code === 'EMAIL_NOT_VERIFIED'
         ? 'Confirme seu e-mail pelo link recebido antes de entrar.'
@@ -681,6 +741,7 @@ async function login(event) {
     }
     await finishLogin(data, form);
   } catch {
+    if (attempt && !currentLoginAttempt(attempt)) return obsoleteLogin(attempt);
     status('Não foi possível entrar. Confira sua conexão e tente novamente.');
   } finally {
     button.disabled = false;
@@ -694,21 +755,27 @@ async function loginWithCode(event) {
   const button = form.querySelector('button[type="submit"]');
   const fields = new FormData(form);
   button.disabled = true;
+  let attempt;
   try {
+    attempt = beginLoginAttempt();
     const client = await getNeonClient();
+    if (!currentLoginAttempt(attempt)) return obsoleteLogin(attempt);
     const email = String(fields.get('email') || '').trim();
     const otp = String(fields.get('otp') || '').trim();
     if (!otp) {
       const { error } = await client.auth.emailOtp.sendVerificationOtp({ email, type: 'sign-in' });
+      if (!currentLoginAttempt(attempt)) return obsoleteLogin(attempt);
       if (error) throw error;
       status('Confira seu e-mail e informe o código recebido.');
       form.elements.otp.focus();
       return;
     }
     const { data, error } = await client.auth.signIn.emailOtp({ email, otp });
+    if (!currentLoginAttempt(attempt)) return obsoleteLogin(attempt);
     if (error || !data?.user?.id) throw Error('Código inválido');
     await finishLogin(data, form);
   } catch {
+    if (attempt && !currentLoginAttempt(attempt)) return obsoleteLogin(attempt);
     status('Não foi possível entrar com o código. Confira o código, o e-mail e a conexão.');
   } finally {
     button.disabled = false;
@@ -716,21 +783,24 @@ async function loginWithCode(event) {
 }
 
 async function leave() {
+  if (!accountBindingCurrent()) return;
+  const actor = session;
   if (busy) return alert('Aguarde a sincronização terminar.');
   if (cache?.dirty && !confirm('Há alterações pendentes. Elas ficarão neste aparelho até você entrar novamente. Sair?')) return;
   clearTimeout(timer);
   if (navigator.onLine) {
     busy = true;
-    try { await (await getNeonClient()).auth.signOut(); }
+    try { const client = await getNeonClient(); requireAccountBinding(actor); await client.auth.signOut(); }
     catch { /* The stored session can still be removed if the server is unavailable. */ }
     finally { busy = false; }
   }
-  resetLocalSession('Entre para acessar seu grupo');
+  if (accountBindingCurrent(actor)) resetLocalSession('Entre para acessar seu grupo');
 }
 
-function resetLocalSession(message) {
+function resetLocalSession(message, preserveSharedSession = false) {
+  loginGeneration++;
   clearTimeout(timer);
-  try { localStorage.removeItem(sessionKey); } catch {}
+  if (!preserveSharedSession) try { localStorage.removeItem(sessionKey); } catch {}
   if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
   session = account = cache = null;
   lastVerifiedSync = null;
@@ -759,11 +829,13 @@ function migrate() {
 }
 
 async function recoverCloud() {
-  if (mode === 'unauthorized' || rememberedDenial() !== null || !conflicting || busy || !confirm('Guardar a versão local para recuperação e abrir a versão da nuvem?')) return;
+  if (!accountBindingCurrent() || mode === 'unauthorized' || rememberedDenial() !== null || !conflicting || busy || !confirm('Guardar a versão local para recuperação e abrir a versão da nuvem?')) return;
+  const actor = session;
   busy = true;
   try {
     write(cachePrefix + account + ':conflito:' + Date.now(), cache.payload);
-    const rows = await readCloud('revision,payload');
+    const rows = await readCloud('revision,payload', actor);
+    requireAccountBinding(actor);
     if (rows.length !== 1) {
       rememberDenial(false);
       status('Não foi possível validar o acesso desta conta · tente novamente');
@@ -780,6 +852,7 @@ async function recoverCloud() {
     conflicting = false;
     render();
   } catch (error) {
+    if (error.identityChanged || !accountBindingCurrent(actor)) return;
     if (Number(error.httpStatus) === 403) {
       rememberDenial();
       status('Não foi possível validar o acesso desta conta · tente novamente');
@@ -985,8 +1058,20 @@ async function restore(el) {
 
 
 async function startApp() {
+  if (!identityPairReady()) {
+    // The PWA can briefly combine cached versions. Never open a stale
+    // billing implementation or call its RPCs with a newer identity guard.
+    if (typeof FutebolBilling !== 'undefined') {
+      FutebolBilling.rpc = async () => { throw Error('Atualização necessária'); };
+      FutebolBilling.gate = showIdentityVersionMismatch;
+    }
+    resetLocalSession('Atualização necessária', true);
+    showIdentityVersionMismatch();
+    return;
+  }
   restoreViewPreferences();
   privateConfig = null;
+  if (account && !accountBindingCurrent()) return;
   if (account) {
     privateConfig = cache?.payload?._appConfig || read(scopedConfigKey());
     if (openCachedGroup()) persist();
@@ -1010,7 +1095,16 @@ async function startApp() {
 startApp();
 window.addEventListener('online', sync);
 window.addEventListener('storage', event => {
+  if (event.storageArea === localStorage && (event.key === sessionKey || event.key === null)) sharedIdentityEpoch++;
   if (!account) return;
+  if (event.storageArea === localStorage && (event.key === sessionKey || event.key === null)) {
+    let changed = event.key === null;
+    try { changed = changed || JSON.parse(event.newValue)?.user?.id !== account; } catch { changed = true; }
+    if (changed) {
+      resetLocalSession('A conta mudou em outra aba. Entre novamente para acessar seu grupo.', true);
+      return;
+    }
+  }
   if ((event.key === accessDenialKey() && event.newValue !== null) ||
       (event.key === null && event.storageArea === localStorage)) {
     hideDeniedGroup();

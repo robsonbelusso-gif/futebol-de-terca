@@ -59,7 +59,7 @@ test('flag remains compatible with old backups and survives JSON export and vali
   const a=app();assert.equal(a.run('validate(db)===db'),true);a.run('setSeasonEnded(true);db=validate(JSON.parse(JSON.stringify(db)))');assert.equal(a.run('D().seasonEnded'),true);assert.throws(()=>a.run("D().seasonEnded='true';validate(db)"));
 });
 test('season state is sent with the existing revision-protected snapshot',async()=>{
-  const a=app();a.run("setSeasonEnded(true);let sent;getNeonClient=async()=>({rpc:async(name,args)=>{sent=args;return{data:16,error:null,status:200}}})");await a.run('saveCloud(15,JSON.parse(JSON.stringify(db)))');assert.equal(a.run('sent.expected_revision'),15);assert.equal(a.run("sent.snapshot['2026'].seasonEnded"),true);
+  const a=app();a.run("setSeasonEnded(true);let sent;session={user:{id:'fixture'}};account='fixture';localStorage.getItem=key=>key===sessionKey?JSON.stringify(session):null;getNeonClient=async()=>({rpc:async(name,args)=>{sent=args;return{data:16,error:null,status:200}}})");await a.run('saveCloud(15,JSON.parse(JSON.stringify(db)))');assert.equal(a.run('sent.expected_revision'),15);assert.equal(a.run("sent.snapshot['2026'].seasonEnded"),true);
 });
 test('the champion banner uses the renamed team and escapes HTML',()=>{
   const a=app();a.run("D().g=[['2026-12-01',2,0]];writeTeam().name='<img src=x>';setSeasonEnded(true)");assert.match(a.run('renderSeasonResult(D())'),/&lt;img src=x&gt;/);assert.doesNotMatch(a.run('renderSeasonResult(D())'),/<img/);

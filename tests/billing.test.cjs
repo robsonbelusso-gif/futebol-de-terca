@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 function app(){
  const nodes=new Map();
- const context=vm.createContext({account:'user',currentStatus:'',Date,Math,navigator:{},document:{getElementById:()=>null},
+ const context=vm.createContext({neonIdentityVersion:'tab-identity-v3',requireAccountBinding(){},account:'user',currentStatus:'',Date,Math,navigator:{},document:{getElementById:()=>null},
   $:id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id)},
   esc:value=>String(value??'').replaceAll('<','&lt;').replaceAll('>','&gt;'),
   table:(headers,rows)=>JSON.stringify({headers,rows}),render(){}});

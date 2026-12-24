@@ -23,7 +23,7 @@ test('login and recovery stay enabled; public entry points no longer collect reg
 });
 test('exemption remains effective and expired UI cannot solicit a Pix', () => {
   const nodes = {nav:{},out:{}};
-  const ctx = vm.createContext({account:'fixture',Date,Math,$:id=>nodes[id],esc:String,currentStatus:''});
+  const ctx = vm.createContext({neonIdentityVersion:'tab-identity-v3',requireAccountBinding(){},account:'fixture',Date,Math,$:id=>nodes[id],esc:String,currentStatus:''});
   const run = code=>vm.runInContext(code,ctx);
   run(read('futebol-billing.js'));
   run('FutebolBilling.subscription={registered:true,exempt:true}');
