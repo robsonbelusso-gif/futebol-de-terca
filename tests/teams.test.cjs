@@ -127,7 +127,7 @@ test('touch and small mouse movements remain click interactions without assignme
   a.run('teamPointerStart(down,0);teamPointerMove({...move,clientX:1,clientY:1});teamPointerEnd(move)');assert.equal(a.run('saves'),0);
 });
 test('sync payload carries lineups through the existing revision-protected RPC',async()=>{
-  const a=app();a.run("placeTeamPlayer(0,'GK');let sent;getNeonClient=async()=>({rpc:async(name,args)=>{sent={name,args};return{data:15,error:null,status:200}}})");await a.run('saveCloud(14,JSON.parse(JSON.stringify(db)))');
+  const a=app();a.run("placeTeamPlayer(0,'GK');let sent;session={user:{id:'fixture'}};account='fixture';localStorage.getItem=key=>key===sessionKey?JSON.stringify(session):null;getNeonClient=async()=>({rpc:async(name,args)=>{sent={name,args};return{data:15,error:null,status:200}}})");await a.run('saveCloud(14,JSON.parse(JSON.stringify(db)))');
   assert.equal(a.run('sent.name'),'futebol_save_state');assert.equal(a.run('sent.args.expected_revision'),14);assert.equal(a.run("sent.args.snapshot['2026'].teams[0].lineups['7'].GK"),a.run('D().p[0].lineupId'));
 });
 test('locked editing cannot change the lineup or team name',()=>{

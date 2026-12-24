@@ -114,7 +114,7 @@ try{for(const width of [320,390,1280]){
  // A same-browser storage clear from another tab is not a positive access check.
  const third=await ctx.newPage();third.on('pageerror',e=>errors.push(e.message));await third.goto('https://futebol.test/');await third.evaluate(()=>started);
  await page.evaluate(async()=>{failRead=0;remote.revision=cache.revision;await sync();});assert.equal((await status()).mode,'ready');
- await third.evaluate(()=>localStorage.clear());await page.waitForFunction(()=>mode==='unauthorized'&&db===null);assert.equal(await groupNav(),0);await third.close();
+ await third.evaluate(()=>localStorage.clear());await page.waitForFunction(()=>mode==='local'&&account===null&&db===null);assert.equal(await groupNav(),0);await third.close();
  assert.deepEqual(outbound,[]);assert.deepEqual(errors,[]);console.log('PASS',width,'actual reload, dirty/re-login, first-read gate, identity, generic fallback, zero rows, cross-tab read/write, storage failure and recovery');await ctx.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,5 +1,11 @@
 'use strict';
 const FutebolBilling = {
+  identityVersion: 'tab-identity-v3',
+  compatibleIdentity() {
+    return typeof neonIdentityVersion !== 'undefined' &&
+      neonIdentityVersion === this.identityVersion &&
+      typeof requireAccountBinding === 'function';
+  },
   subscription: null,
   admin: null,
   offset: 0,
@@ -7,8 +13,13 @@ const FutebolBilling = {
   message: '',
   working: false,
   async rpc(name, args = {}) {
+    if (!this.compatibleIdentity()) throw Error('Atualização necessária');
+    const actor = session;
+    requireAccountBinding(actor);
     const client = await getNeonClient();
+    requireAccountBinding(actor);
     const { data, error, status } = await client.rpc(name, args);
+    requireAccountBinding(actor);
     if (error) throw Object.assign(Error(error.message), { httpStatus: status });
     return data;
   },
@@ -138,6 +149,15 @@ const FutebolBilling = {
     finally { this.working = false; render(); }
   },
   gate() {
+    if (!this.compatibleIdentity()) {
+      this.reset();
+      $('nav').innerHTML = '';
+      $('out').innerHTML = '<section class="card"><h2>Atualização necessária</h2><p>Feche e reabra o aplicativo, ou recarregue a página com internet. As cópias locais foram preservadas.</p><button type="button" onclick="location.reload()">Recarregar página</button></section>';
+      $('headerSettings').hidden = true;
+      $('headerSignOut').hidden = true;
+      $('periodControl').hidden = true;
+      return true;
+    }
     if (!account) return false;
     if (!this.subscription) {
       $('nav').innerHTML = '<button onclick="leave()">Sair</button>';
