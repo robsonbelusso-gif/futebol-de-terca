@@ -368,6 +368,8 @@ async function sync() {
   }
   busy = true;
   let refreshAdminAfterSync = false;
+  let accessVerified = false;
+  const accessWasDenied = mode === 'unauthorized';
   try {
     if (typeof FutebolBilling !== 'undefined') {
       const billingWasUnknown = !FutebolBilling.subscription;
@@ -391,6 +393,7 @@ async function sync() {
       return;
     }
     groupRegistrationPending = false;
+    accessVerified = true;
     const remote = rows[0];
     refreshAdminAfterSync = typeof FutebolBilling !== 'undefined' && FutebolBilling.subscription?.is_admin;
     if (remote.payload?._appConfig) {
@@ -453,7 +456,18 @@ async function sync() {
       else render();
     } else {
       if (Number(error.httpStatus) === 403) {
+        // Denial of the access-check itself is not an offline failure.
+        // Hide group data until revalidation. Preserve the local dirty cache.
+        // A later operation (for example a write RPC) can be forbidden even
+        // after the group read succeeded; that alone is not access revocation.
+        if (!accessVerified) {
+          mode = 'unauthorized';
+          groupRegistrationPending = false;
+          db = null;
+          if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
+        }
         status('Não foi possível validar o acesso desta conta · tente novamente');
+        if (!accessVerified) render();
       } else if (!navigator.onLine) {
         showOfflineStatus();
       } else {
@@ -466,6 +480,10 @@ async function sync() {
     }
   } finally {
     busy = false;
+    // If the verified group reused an identical cached revision, no ordinary
+    // render may have happened. Replace the verification screen only after
+    // the group read succeeded and a valid group is available again.
+    if (accessWasDenied && accessVerified && db && mode === 'ready') render();
     if (refreshAdminAfterSync) FutebolBilling.loadAdminInBackground();
   }
 }
@@ -665,6 +683,7 @@ async function recoverCloud() {
 }
 
 function recoveryLinks() {
+  if (mode === 'unauthorized') return '';
   const prefix = cachePrefix + account + ':';
   const keys = Object.keys(localStorage).filter(key => key.startsWith(prefix)).sort();
   if (!keys.length) return '';
@@ -673,6 +692,7 @@ function recoveryLinks() {
 }
 
 function downloadRecovery(index) {
+  if (mode === 'unauthorized') return;
   const keys = Object.keys(localStorage).filter(key => key.startsWith(cachePrefix + account + ':')).sort();
   const payload = read(keys[index]);
   if (payload) download(payload, 'futebol-recuperacao-' + (index + 1) + '.json');
