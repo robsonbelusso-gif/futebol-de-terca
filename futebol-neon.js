@@ -24,6 +24,8 @@ let privateConfig;
 const legacyKey = 'app-futebol-prod-local-v1';
 const sessionKey = 'app-futebol-prod-session-v1';
 const cachePrefix = 'app-futebol-prod-cache-v1:';
+// Separate from cache/recovery keys: an access denial is not a backup.
+const accessDenialPrefix = 'app-futebol-prod-access-denied-v1:';
 const cashCorrection = 29;
 const creditAmount = 500;
 const installment = 50;
@@ -204,6 +206,42 @@ let busy = false;
 let conflicting = false;
 let groupRegistrationPending = false;
 let lastCacheWrite = cache;
+const accessDenialKey = () => accessDenialPrefix + account;
+function rememberedDenial() {
+  // If local storage cannot be read, do not assume we have no denial marker.
+  if (!account) return null;
+  try {
+    const local = localStorage.getItem(accessDenialKey());
+    if (local !== null) return local;
+  } catch { return 'storage-unavailable'; }
+  // If writing the durable marker failed previously, keep a tab-local fallback.
+  try { return sessionStorage.getItem(accessDenialKey()); }
+  catch { return null; }
+}
+function hideDeniedGroup(resetBilling = true) {
+  mode = 'unauthorized';
+  groupRegistrationPending = false;
+  db = null;
+  conflicting = false;
+  if (resetBilling && typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
+}
+function rememberDenial(resetBilling = true) {
+  if (account) {
+    // A new marker identifies a denial observed while another tab checks access.
+    const marker = Date.now() + ':' + Math.random().toString(36).slice(2);
+    try { localStorage.setItem(accessDenialKey(), marker); }
+    catch { try { sessionStorage.setItem(accessDenialKey(), marker); } catch {} }
+  }
+  hideDeniedGroup(resetBilling);
+}
+function openCachedGroup() {
+  if (rememberedDenial() !== null) {
+    hideDeniedGroup();
+    tab = 'Configurações';
+    return false;
+  }
+  return restoreCachedGroup();
+}
 const recoveryKey = () => cachePrefix + account + ':recuperacao:' + Date.now() + ':' + Math.random().toString(36).slice(2);
 
 function status(message) {
@@ -369,7 +407,19 @@ async function sync() {
   busy = true;
   let refreshAdminAfterSync = false;
   let accessVerified = false;
+  const denialAtStart = rememberedDenial();
+  if (denialAtStart !== null && mode !== 'unauthorized') {
+    hideDeniedGroup();
+    render();
+  }
   const accessWasDenied = mode === 'unauthorized';
+  let billingRevealed = false;
+  const accessChanged = () => rememberedDenial() !== denialAtStart || (!accessWasDenied && mode === 'unauthorized');
+  const requireFreshAccess = () => {
+    hideDeniedGroup();
+    status('Acesso precisa ser verificado novamente · tente sincronizar');
+    render();
+  };
   try {
     if (typeof FutebolBilling !== 'undefined') {
       const billingWasUnknown = !FutebolBilling.subscription;
@@ -379,21 +429,33 @@ async function sync() {
         render();
         return;
       }
-      if (billingWasUnknown || tab === 'Admin' || tab === 'Configurações') render();
+      // During a fresh connection do not reveal a cached group before the
+      // state read answers. A generic failure still permits the ordinary cache fallback.
+      billingRevealed = billingWasUnknown;
+      if (!billingWasUnknown && (tab === 'Admin' || tab === 'Configurações')) render();
     }
     if (showProtectedCache()) return;
     const rows = await readCloud('revision,payload');
     if (rows.length !== 1) {
-      mode = 'unauthorized';
+      rememberDenial(false);
       groupRegistrationPending = rows.length === 0;
-      db = null;
       $('nav').innerHTML = '';
       status(groupRegistrationPending ? 'Configure seu grupo para começar' : 'Conta sem acesso ao Sodotarp Futebol');
       render();
       return;
     }
+    if (accessChanged()) {
+      requireFreshAccess();
+      return;
+    }
     groupRegistrationPending = false;
     accessVerified = true;
+    try { localStorage.removeItem(accessDenialKey()); } catch {}
+    try { sessionStorage.removeItem(accessDenialKey()); } catch {}
+    // Keep the observed marker after cleanup (storage can reject removal).
+    // Do not let an in-flight write/recovery revive UI after a newer denial.
+    const markerAfterRead = rememberedDenial();
+    const newlyDenied = () => mode === 'unauthorized' || rememberedDenial() !== markerAfterRead;
     const remote = rows[0];
     refreshAdminAfterSync = typeof FutebolBilling !== 'undefined' && FutebolBilling.subscription?.is_admin;
     if (remote.payload?._appConfig) {
@@ -418,6 +480,7 @@ async function sync() {
       const snapshot = clone(cache.payload);
       if (!snapshot._appConfig && privateConfig) snapshot._appConfig = privateConfig;
       const revision = await saveCloud(cache.revision, snapshot);
+      if (newlyDenied()) { requireFreshAccess(); return; }
       if (revision === null) {
         conflicting = true;
         status('Conflito · abra Configurações');
@@ -436,6 +499,7 @@ async function sync() {
       if (mode !== 'migration') {
         mode = 'migration';
         const seed = (await readCloud('legacy_seed'))[0]?.legacy_seed;
+        if (newlyDenied()) { requireFreshAccess(); return; }
         db = openLegacy(seed);
         tab = 'Configurações';
         status('Aguardando migração');
@@ -451,6 +515,12 @@ async function sync() {
     }
   } catch (error) {
     refreshAdminAfterSync = false;
+    // The other tab may have observed a denial while this tab awaited a
+    // generic network/server failure. Do not reveal the fallback in that case.
+    if (!accessVerified && accessChanged() && Number(error.httpStatus) !== 401 && Number(error.httpStatus) !== 403) {
+      requireFreshAccess();
+      return;
+    }
     if (Number(error.httpStatus) === 401) {
       if (!cache?.dirty || persist()) resetLocalSession('Sua sessão expirou. Entre novamente.');
       else render();
@@ -461,10 +531,7 @@ async function sync() {
         // A later operation (for example a write RPC) can be forbidden even
         // after the group read succeeded; that alone is not access revocation.
         if (!accessVerified) {
-          mode = 'unauthorized';
-          groupRegistrationPending = false;
-          db = null;
-          if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
+          rememberDenial();
         }
         status('Não foi possível validar o acesso desta conta · tente novamente');
         if (!accessVerified) render();
@@ -483,7 +550,7 @@ async function sync() {
     // If the verified group reused an identical cached revision, no ordinary
     // render may have happened. Replace the verification screen only after
     // the group read succeeded and a valid group is available again.
-    if (accessWasDenied && accessVerified && db && mode === 'ready') render();
+    if ((accessWasDenied && accessVerified || billingRevealed) && db && mode === 'ready') render();
     if (refreshAdminAfterSync) FutebolBilling.loadAdminInBackground();
   }
 }
@@ -561,7 +628,8 @@ async function finishLogin(result, form) {
     mode = 'loading';
     db = null;
     privateConfig = cache?.payload?._appConfig || read(privateConfigKey);
-    restoreCachedGroup();
+    if (typeof FutebolBilling !== 'undefined') FutebolBilling.reset();
+    openCachedGroup();
     if (!db) $('nav').innerHTML = '';
     status('Conectando');
     render();
@@ -667,16 +735,32 @@ function migrate() {
 }
 
 async function recoverCloud() {
-  if (!conflicting || busy || !confirm('Guardar a versão local para recuperação e abrir a versão da nuvem?')) return;
+  if (mode === 'unauthorized' || rememberedDenial() !== null || !conflicting || busy || !confirm('Guardar a versão local para recuperação e abrir a versão da nuvem?')) return;
   busy = true;
   try {
     write(cachePrefix + account + ':conflito:' + Date.now(), cache.payload);
     const rows = await readCloud('revision,payload');
+    if (rows.length !== 1) {
+      rememberDenial(false);
+      status('Não foi possível validar o acesso desta conta · tente novamente');
+      render();
+      return;
+    }
+    if (mode === 'unauthorized' || rememberedDenial() !== null) {
+      hideDeniedGroup();
+      status('Acesso precisa ser verificado novamente · tente sincronizar');
+      render();
+      return;
+    }
     showRemote(rows[0]);
     conflicting = false;
     render();
-  } catch {
-    status('Falha ao recuperar · versão local preservada');
+  } catch (error) {
+    if (Number(error.httpStatus) === 403) {
+      rememberDenial();
+      status('Não foi possível validar o acesso desta conta · tente novamente');
+      render();
+    } else status('Falha ao recuperar · versão local preservada');
   } finally {
     busy = false;
   }
@@ -881,7 +965,7 @@ async function startApp() {
   privateConfig = read(privateConfigKey);
   if (account) {
     if (cache?.payload?._appConfig) privateConfig = cache.payload._appConfig;
-    if (restoreCachedGroup()) persist();
+    if (openCachedGroup()) persist();
     else tab = 'Configurações';
     status('Conectando');
   } else {
@@ -902,7 +986,15 @@ async function startApp() {
 startApp();
 window.addEventListener('online', sync);
 window.addEventListener('storage', event => {
-  if (!account || event.key !== cachePrefix + account) return;
+  if (!account) return;
+  if ((event.key === accessDenialKey() && event.newValue !== null) ||
+      (event.key === null && event.storageArea === localStorage)) {
+    hideDeniedGroup();
+    status('Verifique o acesso desta conta · sincronize');
+    render();
+    return;
+  }
+  if (event.key !== cachePrefix + account) return;
   if (!cache?.dirty) sync();
   else if (mode === 'ready' && !conflicting && !hasCurrentLocalCopy()) {
     status('Outra aba mudou a cópia deste aparelho · alterações ainda não sincronizadas');
