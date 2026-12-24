@@ -195,6 +195,7 @@ function savePlayer(event,i) {
 function paySelect(i,v){if(!requireViewMonth())return;if(creditMonth(D().p[i],Y(),month)&&!(typeof D().p[i].m[month]==='number'&&v===''))return alert('Esta mensalidade usa o crédito do chope.');change(()=>D().p[i].m[month]=v===''?null:v==='Isento'||v==='Parou'?v:Number(v))}function pay(i){if(!requireViewMonth())return;let p=D().p[i],v=prompt('Valor recebido, Isento, Parou ou vazio para limpar',p.m[month]??(p.v||'Isento'));if(v===null)return;let x=v.trim();if(x&&!['Isento','Parou'].includes(x)&&(!Number.isFinite(+x.replace(',','.'))||+x.replace(',','.')<0))return alert('Valor inválido');change(()=>p.m[month]=!x?null:['Isento','Parou'].includes(x)?x:+x.replace(',','.'))}
 let gameFormTrigger;
 function gameForm(i, trigger) {
+  if (!mayDiscardGameDraft('Abrir outro formulário')) return;
   gameFormTrigger = trigger;
   const year = Y(), defaultMonth = gamesMonth >= 0 ? gamesMonth + 1 : 1;
   const g = D().g[i] || [year + '-' + String(defaultMonth).padStart(2,'0') + '-01',null,null];
