@@ -202,11 +202,12 @@ function gameForm(i, trigger) {
   const paymentNotice = g[4] ? '<p class="team-hint">Campo já pago em '+esc(formatDateBR(g[4]))+'. O valor e a baixa serão preservados. Não é possível apagar os placares de um jogo com pagamento registrado.</p>' : '';
   const date = '<label for="gd">Data do jogo (dia/mês/ano)<input id="gd" type="date" value="' + esc(g[0]) + '" min="' + year + '-01-01" max="' + year + '-12-31"></label>';
   const score = (id,color,value) => '<label for="' + id + '">' + esc(teamName(color)) + '<input id="' + id + '" type="number" min="0" inputmode="numeric" value="' + esc(value ?? '') + '"></label>';
-  $('gameForm').innerHTML = '<div class="game-form-fields">' + date + '<div class="game-score-fields">' +
+  $('gameForm').innerHTML = '<h2 id="game-form-heading" tabindex="-1">' + (i < 0 ? 'Novo jogo' : 'Editar jogo') + '</h2><div class="game-form-fields">' + date + '<div class="game-score-fields">' +
     score('gr','🔴',g[1]) + score('gb','🔵',g[2]) + '</div>'+paymentNotice+'<div class="game-form-actions">' +
     '<button type="button" class="primary-button" onclick="saveGame(' + i + ')">Salvar jogo</button>' +
     '<button type="button" onclick="cancelGameForm()">Cancelar</button></div></div>';
   $('gameForm').scrollIntoView({block:'center'});
+  $('game-form-heading')?.focus?.({preventScroll:true});
 }
 function cancelGameForm() {
   $('gameForm').replaceChildren();
