@@ -982,9 +982,10 @@ function seasonChampion(d = D()) {
   return d.seasonEnded === true && rows[0].played && compareStandings(rows[0], rows[1]) !== 0 ? rows[0] : null;
 }
 
-function setSeasonEnded(ended) {
+function setSeasonEnded(ended, control) {
   if (typeof ended !== 'boolean') return;
   change(() => { D().seasonEnded = ended; });
+  if (control?.isConnected) control.checked = D().seasonEnded === true;
 }
 
 function renderSeasonResult(d) {
@@ -1079,7 +1080,7 @@ function renderGames() {
   return '<div class="card">' + renderPeriodPicker('gamesMonth',true) + '<div class="games-score-filter">' + scoreFilter + '</div></div>' +
     '<div class="card"><div class="games-season-toolbar"><button type="button" class="primary-button" onclick="gameForm(-1,this)">+ Jogo</button>' +
     '<label class="season-toggle"><input type="checkbox" role="switch" aria-label="Temporada encerrada" ' + (D().seasonEnded === true ? 'checked ' : '') +
-    'onchange="setSeasonEnded(this.checked)"><span>Temporada encerrada<small>Marque para mostrar o campeão no Resumo.</small></span></label></div>' +
+    'onchange="setSeasonEnded(this.checked,this)"><span>Temporada encerrada<small>Marque para mostrar o campeão no Resumo.</small></span></label></div>' +
     '<p class="team-hint">O encerramento considera somente jogos com placar. Desmarque para voltar à temporada em andamento.</p><div id="gameForm"></div></div>' +
     summary + (visibleGames.length ? table(['Data', esc(red), esc(blue), 'Ações'], rows, 'games-table') : '<p class="card">' +
       (periodGames.length ? 'Todos os jogos deste período já têm placar.' :
@@ -1288,7 +1289,7 @@ function renderGrill() {
         '<div class="grill-players"><div>🔵 ' + esc(row.blue || 'A definir') +
         '</div><div>🔴 ' + esc(row.red || 'A definir') + '</div></div>' +
         '<div class="grill-actions"><label><input type="checkbox" ' + (row.done ? 'checked ' : '') +
-        'onchange="grillDone(' + index + ',this.checked)"> ✅ Já assaram</label>' +
+        'onchange="grillDone(' + index + ',this.checked,this)"> ✅ Já assaram</label>' +
         '<div><button onclick="grillForm(' + index + ')">Editar</button> ' +
         '<button onclick="grillDelete(' + index + ')">Excluir</button></div></div></div>';
     }).join('') : '<div class="card">Nenhuma dupla cadastrada neste exercício.</div>');
@@ -1343,7 +1344,7 @@ function grillSubmit(event, index) {
   });
 }
 
-function grillDone(index, done) {
+function grillDone(index, done, control) {
   const rows = grillRows();
   if (!rows[index]) return;
   if (done && (!rows[index].blue || !rows[index].red)) {
@@ -1352,6 +1353,7 @@ function grillDone(index, done) {
     return;
   }
   change(() => grillSaveRows(rows.map((row, rowIndex) => rowIndex === index ? { ...row, done } : { ...row })));
+  if (control?.isConnected) control.checked = grillRows()[index]?.done === true;
 }
 
 function grillDelete(index) {
