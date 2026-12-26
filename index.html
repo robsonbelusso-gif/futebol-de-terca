@@ -307,12 +307,13 @@ let extraDraft=null;
 function showExtraDetails(){$('extra-heading')?.scrollIntoView({block:'start'});$('extra-add')?.focus({preventScroll:true});}
 function extraForm(i){
   if(!requireViewMonth()||!canEdit())return;
-  const state=extraState(D(),month),item=state.items[i];if(state.conflict||(i>=0&&!item))return;
+  const state=extraState(D(),month),item=state.items[i];if(state.conflict||(i>=0&&!item)||!prepareFinanceEditor())return;
   extraDraft={year:Y(),month,index:i,snapshot:JSON.stringify(state.items)};
   $('extra-form').innerHTML='<form class="income-editor extra-editor" onsubmit="saveExtra(event)"><h3>'+(item?'Editar despesa extra':'Nova despesa extra')+'</h3>'+
     '<div class="income-fields"><label for="extra-description">Descrição da despesa<input id="extra-description" type="text" maxlength="160" required placeholder="Ex.: Compra de bola de futebol" value="'+esc(item?.description??'')+'"></label>'+
     '<label for="extra-value">Valor pago (R$)<input id="extra-value" type="text" inputmode="decimal" required placeholder="0,00" value="'+esc(item?item.value.toFixed(2).replace('.',','):'')+'"></label></div>'+
     '<p id="extra-error" role="alert" hidden></p><div class="income-actions"><button class="primary-button" type="submit">Salvar despesa</button><button type="button" onclick="cancelExtraForm()">Cancelar</button></div></form>';
+  captureFinanceEditor(extraDraft,['extra-description','extra-value']);
   $('extra-form').scrollIntoView({block:'nearest'});$('extra-description').focus();
 }
 function cancelExtraForm(){extraDraft=null;$('extra-form')?.replaceChildren();$('extra-add')?.focus({preventScroll:true});}
@@ -510,6 +511,19 @@ function confirmFinanceNavigation(action) {
   if(!activeFinanceDraft())return true;
   if(!confirm(action+' e descartar o formulário financeiro ainda não salvo?'))return false;
   incomeDraft=extraDraft=cashAdjustmentDraft=null;
+  return true;
+}
+function financeDraftValues(ids) { return ids.map(id=>$(id)?.value); }
+function captureFinanceEditor(draft,ids) {
+  draft.fields=ids;draft.baseline=financeDraftValues(ids);
+}
+function prepareFinanceEditor() {
+  const draft=activeFinanceDraft();
+  if(!draft)return true;
+  const dirty=draft.fields.some((id,i)=>!$(id)||$(id).validity?.badInput||$(id).value!==draft.baseline[i]);
+  if(dirty&&!confirm('Abrir outro formulário financeiro e descartar as alterações não salvas?'))return false;
+  incomeDraft=extraDraft=cashAdjustmentDraft=null;
+  for(const id of ['income-form','extra-form','cash-adjustment-form'])$(id)?.replaceChildren();
   return true;
 }
 function applyPeriod(target, id) {
@@ -719,13 +733,14 @@ function showIncomeDetails() { $("income-heading")?.scrollIntoView({block:"start
 function openIncomeForm(i) {
   if(!requireViewMonth()||!canEdit())return;
   const state=incomeState(D(),month),item=state.items[i];
-  if(state.conflict||(i>=0&&!item))return;
+  if(state.conflict||(i>=0&&!item)||!prepareFinanceEditor())return;
   incomeDraft={year:Y(),month,index:i,snapshot:JSON.stringify(state.items)};
   $('income-form').innerHTML='<form class="income-editor" onsubmit="saveIncome(event)"><h3>'+
     (item?'Editar entrada':'Nova entrada')+'</h3><div class="income-fields"><label for="income-description">Descrição / patrocinador<input id="income-description" type="text" maxlength="160" required placeholder="Ex.: Patrocínio — Empresa" value="'+esc(item?.description??'')+'"></label>'+
     '<label for="income-value">Valor (R$)<input id="income-value" type="text" inputmode="decimal" required placeholder="0,00" value="'+esc(item?item.value.toFixed(2).replace('.',','):'')+'"></label>'+
     '<label for="income-cash" class="income-cash-field">Movimenta o caixa?<select id="income-cash"><option value="yes"'+(item?.cash===false?'':' selected')+'>Sim — dinheiro recebido</option><option value="no"'+(item?.cash===false?' selected':'')+'>Não — produto ou serviço</option></select><small>Se não, o valor fica registrado sem alterar o saldo.</small></label></div>'+
     '<p id="income-error" role="alert" hidden></p><div class="income-actions"><button class="primary-button" type="submit">Salvar entrada</button><button type="button" onclick="cancelIncomeForm()">Cancelar</button></div></form>';
+  captureFinanceEditor(incomeDraft,['income-description','income-value','income-cash']);
   $('income-form').scrollIntoView({block:'nearest'});$('income-description').focus();
 }
 function cancelIncomeForm() {
@@ -852,7 +867,7 @@ function signedCash(cents){return (cents>0?'+':'')+money(cents/100);}
 let cashAdjustmentDraft=null;
 function openCashAdjustment(){
   if(tab!=='Financeiro'||!canEdit())return;
-  const state=cashAdjustmentState(D());if(state.conflict)return;
+  const state=cashAdjustmentState(D());if(state.conflict||!prepareFinanceEditor())return;
   cashAdjustmentDraft={year:Y(),snapshot:JSON.stringify(state),balance:Math.round(totals(D())[4]*100)};
   $('cash-adjustment-form').innerHTML='<form class="income-editor" onsubmit="saveCashAdjustment(event)"><h3>Novo ajuste · '+esc(Y())+'</h3>'+
     '<p>Use somente se o caixa real não bater com o aplicativo e nenhum lançamento estiver faltando.</p>'+
@@ -860,6 +875,7 @@ function openCashAdjustment(){
     '<label for="cash-adjustment-value">Valor da diferença (R$)<input id="cash-adjustment-value" inputmode="decimal" required placeholder="0,00"></label>'+
     '<label class="income-cash-field" for="cash-adjustment-reason">Motivo do ajuste<input id="cash-adjustment-reason" maxlength="160" required placeholder="Ex.: Diferença na conferência do dinheiro"></label></div>'+
     '<p id="cash-adjustment-error" role="alert" hidden></p><div class="income-actions"><button type="submit" class="primary-button">Conferir e salvar ajuste</button><button type="button" onclick="cancelCashAdjustment()">Cancelar</button></div></form>';
+  captureFinanceEditor(cashAdjustmentDraft,['cash-adjustment-direction','cash-adjustment-value','cash-adjustment-reason']);
   $('cash-adjustment-form').scrollIntoView({block:'nearest'});$('cash-adjustment-direction').focus();
 }
 function cancelCashAdjustment(){cashAdjustmentDraft=null;$('cash-adjustment-form')?.replaceChildren();$('cash-adjustment-add')?.focus({preventScroll:true});}
