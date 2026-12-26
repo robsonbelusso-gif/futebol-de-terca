@@ -377,11 +377,16 @@ function setFineStatus(value){
   count.textContent=fineCountText(fines,visible);
   results.innerHTML=renderFineResults(fines,visible,canEdit());
 }
+function fineDraftDiscardNotice(){
+  return fineDraftDirty()?'\nAs alterações não salvas da nova multa também serão descartadas.':'';
+}
 function setFinePaid(i){const row=D().fine[i];if(!canEdit()||!row)return;
-  if(row.paid&&!confirm('Estornar o pagamento da multa de '+row.n+'? O valor voltará para A receber.'))return;
+  if(row.paid){
+    if(!confirm('Estornar o pagamento da multa de '+row.n+'? O valor voltará para A receber.'+fineDraftDiscardNotice()))return;
+  }else if(!mayDiscardFineDraft('Confirmar recebimento da multa de '+row.n))return;
   change(()=>row.paid=!row.paid);$('fineFilter')?.focus();
 }
-function deleteFine(i){const row=D().fine[i];if(!canEdit()||!row)return;if(confirm('Excluir a multa de '+row.n+' no valor de '+money(row.v)+'? O financeiro será atualizado.')){change(()=>D().fine.splice(i,1));$('fineFilter')?.focus()}}
+function deleteFine(i){const row=D().fine[i];if(!canEdit()||!row)return;if(confirm('Excluir a multa de '+row.n+' no valor de '+money(row.v)+'? O financeiro será atualizado.'+fineDraftDiscardNotice())){change(()=>D().fine.splice(i,1));$('fineFilter')?.focus()}}
 const fineDraftFields=['finePlayer','fineReason','fineOther','fineValue'];
 let fineDraftBaseline=null;
 function hasFineDraft(){return fineDraftBaseline!==null&&fineDraftFields.every(id=>$(id))}

@@ -125,3 +125,55 @@ test('invalid numeric draft protects even if input value equals baseline',()=>{
   const f=fixture();f.run('fine()');f.nodes.get('fineValue').validity.badInput=true;
   f.choose('2027');assert.equal(f.prompts.length,1);assert.equal(f.year.value,'2026');assert.equal(f.mounts,1);assert.equal(f.saves,0);
 });
+
+function draftFine(f){
+ f.run('fine();showFineOther(true)');
+ f.nodes.get('finePlayer').value='0';f.nodes.get('fineReason').value='Outro';
+ f.nodes.get('fineOther').value='Outra multa ainda não salva';f.nodes.get('fineValue').value='18.50';
+ f.nodes.get('fineError').textContent='Erro fictício';
+ return Object.fromEntries(['fineForm','finePlayer','fineReason','fineOther','fineValue','fineError','addFine','fineFilter'].map(id=>[id,f.nodes.get(id)]));
+}
+function draftUnchanged(f,draft,state,mounts=1){
+ for(const [id,node] of Object.entries(draft))assert.equal(f.nodes.get(id),node,id);
+ assert.equal(draft.finePlayer.value,'0');assert.equal(draft.fineReason.value,'Outro');
+ assert.equal(draft.fineOther.value,'Outra multa ainda não salva');assert.equal(draft.fineValue.value,'18.50');
+ assert.equal(draft.fineError.textContent,'Erro fictício');assert.equal(draft.addFine.getAttribute('aria-expanded'),'true');
+ assert.equal(f.nodes.get('fineOtherWrap').hidden,false);assert.equal(f.state,state);assert.equal(f.saves,0);assert.equal(f.mounts,mounts);
+}
+test('refusal to discard a new fine while confirming a previous payment preserves both the draft and the ledger',()=>{
+ const f=fixture(),state=f.state,draft=draftFine(f);f.changeFilter('pending');
+ f.run('setFinePaid(0)');
+ assert.equal(f.prompts.length,1);assert.match(f.prompts[0],/Confirmar recebimento.*descartar/);
+ assert.equal(f.run('fineStatus'),'pending');draftUnchanged(f,draft,state);
+});
+test('estorno and deletion disclose draft loss in their single existing confirmation; refusal preserves all fields',()=>{
+ for(const [operation,action] of [['setFinePaid(1)','Estornar'],['deleteFine(0)','Excluir']]){
+  const f=fixture(),state=f.state,draft=draftFine(f);f.changeFilter('all');
+  f.run(operation);
+  assert.equal(f.prompts.length,1);assert.match(f.prompts[0],new RegExp(action));assert.match(f.prompts[0],/nova multa.*descartadas/);
+  draftUnchanged(f,draft,state);
+ }
+});
+test('acceptance of one combined confirmation changes only the previously selected fine',()=>{
+ for(const [operation,update] of [['setFinePaid(0)',d=>d.fine[0].paid=true],['setFinePaid(1)',d=>d.fine[1].paid=false],['deleteFine(0)',d=>d.fine.splice(0,1)]]){
+  const f=fixture(),expected=JSON.parse(f.state);draftFine(f);f.changeFilter('pending');f.allow(true);f.run(operation);update(expected['2026']);
+  assert.equal(f.prompts.length,1);assert.match(f.prompts[0],/descartar|descartadas/);
+  assert.equal(f.saves,1);assert.equal(f.mounts,2);assert.deepEqual(JSON.parse(f.state),expected);
+  assert.equal(f.nodes.get('fineForm').innerHTML,'');assert.equal(f.doc.activeElement,f.nodes.get('fineFilter'));assert.equal(f.run('fineStatus'),'pending');
+ }
+});
+test('invalid numeric input is protected even when displayed value equals baseline',()=>{
+ const f=fixture(),state=f.state;f.run('fine()');const value=f.nodes.get('fineValue');value.validity.badInput=true;
+ f.run('setFinePaid(0)');assert.equal(f.prompts.length,1);assert.equal(f.nodes.get('fineValue'),value);assert.equal(value.validity.badInput,true);
+ assert.equal(f.state,state);assert.equal(f.mounts,1);assert.equal(f.saves,0);
+});
+test('untouched or absent draft retains the original payment, reversal and deletion behavior',()=>{
+ for(const open of [false,true]){
+  const f=fixture();if(open)f.run('fine()');f.run('setFinePaid(0)');
+  assert.equal(f.prompts.length,0);assert.equal(f.saves,1);assert.equal(f.run('D().fine[0].paid'),true);
+  f.allow(true);if(open)f.run('fine()');f.run('setFinePaid(0)');
+  assert.equal(f.prompts.length,1);assert.doesNotMatch(f.prompts[0],/nova multa|descartar/);assert.equal(f.saves,2);assert.equal(f.run('D().fine[0].paid'),false);
+  if(open)f.run('fine()');f.run('deleteFine(0)');
+  assert.equal(f.prompts.length,2);assert.doesNotMatch(f.prompts[1],/nova multa|descartar/);assert.equal(f.saves,3);assert.equal(f.run('D().fine.length'),1);
+ }
+});
