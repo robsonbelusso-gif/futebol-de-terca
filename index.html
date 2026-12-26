@@ -956,16 +956,32 @@ function renderAnnualShare(r, year, openingNeedsReview) {
     '<label for="annual-share-text">Texto do resumo</label><textarea id="annual-share-text" readonly>' + esc(annualShareText(r,year,openingNeedsReview)) +
     '</textarea><button type="button" onclick="copyAnnualShare(this)">Copiar resumo anual</button><p role="status"></p></details>';
 }
+const annualShareCopies = new WeakMap();
 async function copyAnnualShare(button) {
   const panel=button.closest('details'),box=panel?.querySelector('textarea'),feedback=panel?.querySelector('[role="status"]');
-  if (!box || !feedback) return;
+  if (!box || !feedback || !panel.open || !panel.isConnected) return;
+  annualShareCopies.get(panel)?.observer.disconnect();
+  const attempt={invalidated:false,observer:null};
+  const observer=new MutationObserver(()=>{
+    attempt.invalidated=true;
+    observer.disconnect();
+  });
+  attempt.observer=observer;
+  observer.observe(panel,{attributes:true,attributeFilter:['open']});
+  annualShareCopies.set(panel,attempt);
+  const isCurrent=()=>panel.isConnected&&panel.open&&annualShareCopies.get(panel)===attempt&&
+    !attempt.invalidated&&!observer.takeRecords().length;
+  feedback.textContent='';
   try {
     await navigator.clipboard.writeText(box.value);
-    if (panel.isConnected && panel.open) feedback.textContent='Resumo copiado. Nenhuma mensagem foi enviada.';
+    if (isCurrent()) feedback.textContent='Resumo copiado. Nenhuma mensagem foi enviada.';
   } catch {
-    if (!panel.isConnected || !panel.open) return;
+    if (!isCurrent()) return;
     box.focus();box.select();box.setSelectionRange(0,box.value.length);
     feedback.textContent='Não foi possível copiar automaticamente. Use Copiar no menu do aparelho.';
+  } finally {
+    observer.disconnect();
+    if(annualShareCopies.get(panel)===attempt)annualShareCopies.delete(panel);
   }
 }
 function renderAnnualStatement(d){
