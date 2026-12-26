@@ -192,7 +192,25 @@ function savePlayer(event,i) {
   (document.querySelector('[data-player-edit="' + savedIndex + '"]') || $('player-new'))?.focus({preventScroll:true});
   clearPlayerDraft();
 }
-function paySelect(i,v){if(!requireViewMonth())return;if(creditMonth(D().p[i],Y(),month)&&!(typeof D().p[i].m[month]==='number'&&v===''))return alert('Esta mensalidade usa o crédito do chope.');change(()=>D().p[i].m[month]=v===''?null:v==='Isento'||v==='Parou'?v:Number(v))}function pay(i){if(!requireViewMonth())return;let p=D().p[i],v=prompt('Valor recebido, Isento, Parou ou vazio para limpar',p.m[month]??(p.v||'Isento'));if(v===null)return;let x=v.trim();if(x&&!['Isento','Parou'].includes(x)&&(!Number.isFinite(+x.replace(',','.'))||+x.replace(',','.')<0))return alert('Valor inválido');change(()=>p.m[month]=!x?null:['Isento','Parou'].includes(x)?x:+x.replace(',','.'))}
+function syncMonthlySelect(control,player){
+  if(!control?.isConnected)return;
+  const selected=String(monthlySelectedValue(player,Y(),month));
+  // Legacy labels without a matching option use the same initial option as renderMonthly.
+  control.value=Array.from(control.options).some(option=>option.value===selected)?selected:'';
+}
+function paySelect(i,v,control){
+  if(!requireViewMonth())return;
+  const player=D().p[i];
+  if(!player)return;
+  if(creditMonth(player,Y(),month)&&!(typeof player.m[month]==='number'&&v==='')){
+    syncMonthlySelect(control,player);
+    return alert('Esta mensalidade usa o crédito do chope.');
+  }
+  change(()=>player.m[month]=v===''?null:v==='Isento'||v==='Parou'?v:Number(v));
+  // If the edit is blocked, change() does not render; reset the native selector.
+  // On a successful edit the old selector is detached by render().
+  syncMonthlySelect(control,player);
+}function pay(i){if(!requireViewMonth())return;let p=D().p[i],v=prompt('Valor recebido, Isento, Parou ou vazio para limpar',p.m[month]??(p.v||'Isento'));if(v===null)return;let x=v.trim();if(x&&!['Isento','Parou'].includes(x)&&(!Number.isFinite(+x.replace(',','.'))||+x.replace(',','.')<0))return alert('Valor inválido');change(()=>p.m[month]=!x?null:['Isento','Parou'].includes(x)?x:+x.replace(',','.'))}
 let gameFormTrigger, gameFormYear;
 function gameForm(i, trigger) {
   if (!mayDiscardGameDraft('Abrir outro formulário')) return;
@@ -1178,18 +1196,20 @@ function monthlyGroup(player, year, index) {
   return 'pending';
 }
 
+function monthlySelectedValue(player,year,index) {
+  const group=monthlyGroup(player,year,index);
+  return player.m[index]??(group==='exempt'?'Isento':group==='stopped'?'Parou':'');
+}
 function monthlyRow(player, index) {
   const value = player.m[month];
-  const group = monthlyGroup(player, Y(), month);
-  const implicit = group === 'exempt' ? 'Isento' : group === 'stopped' ? 'Parou' : '';
-  const selected = value ?? implicit;
-  const label = value == null ? (implicit || 'Pendente') : typeof value === 'number' ? money(value) : value;
+  const selected = monthlySelectedValue(player,Y(),month);
+  const label = value == null ? (selected || 'Pendente') : typeof value === 'number' ? money(value) : value;
   const options = [['', 'Pendente'], ['50', 'R$ 50,00'], ['Isento', 'Isento'], ['Parou', 'Parou']];
   if (typeof value === 'number' && value !== 50) options.push([String(value), money(value)]);
   const action = creditMonth(player, Y(), month) && typeof value !== 'number'
     ? 'Compensação automática'
     : '<select class="' + monthlyStatusClass(selected) + '" aria-label="Mensalidade de ' + esc(player.n) +
-      '" onchange="paySelect(' + index + ',this.value)">' + options.map(([v, title]) =>
+      '" onchange="paySelect(' + index + ',this.value,this)">' + options.map(([v, title]) =>
         '<option value="' + esc(v) + '" ' + (String(selected) === v ? 'selected' : '') + '>' + esc(title) + '</option>'
       ).join('') + '</select>';
   return [esc(player.t) + ' ' + esc(player.n), creditLabel(player, Y(), month) || monthlyRecord(label), action];

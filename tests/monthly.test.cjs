@@ -15,7 +15,7 @@ function app() {
     document: { getElementById: element }, console, Intl,
     localStorage: { getItem: () => null }, alert: () => {}, setTimeout, clearTimeout
   });
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const html = fs.readFileSync(process.env.FUTEBOL_TEST_HTML || path.join(root, 'index.html'), 'utf8');
   const inline = html.match(/<script>([\s\S]*?)<\/script>/)[1];
   // Browser event subscriptions are registered but not dispatched in unit fixtures.
   require('./vm-browser-fixture.cjs').browserSurface(context);
@@ -39,7 +39,7 @@ function app() {
     save = () => saves++;
     month = 11;
   `, context);
-  return { run: source => vm.runInContext(source, context), element };
+  return { run: source => vm.runInContext(source, context), element, context };
 }
 
 for (const [name, setup, expected] of [
@@ -103,8 +103,8 @@ test('grouped rendering keeps original indices after alphabetic sorting', () => 
   a.run("db['2026'].p=[player('Zulu'), player('Alfa')]");
   const html = a.run('renderMonthly()');
   assert.ok(html.indexOf('A Alfa') < html.indexOf('A Zulu'));
-  assert.match(html, /paySelect\(1,this.value\)/);
-  assert.match(html, /paySelect\(0,this.value\)/);
+  assert.match(html, /paySelect\(1,this.value,this\)/);
+  assert.match(html, /paySelect\(0,this.value,this\)/);
   a.run("paySelect(1,'50')");
   assert.equal(a.run("db['2026'].p[1].m[11]"), 50);
   assert.equal(a.run("db['2026'].p[0].m[11]"), null);
@@ -160,4 +160,39 @@ test('names and legacy status text are HTML escaped', () => {
   assert.doesNotMatch(html, /<img|<script>/);
   assert.match(html, /&lt;img/);
   assert.match(html, /&lt;script&gt;/);
+});
+
+function monthlyControl(a,current,options=['','50','Isento','Parou']){
+  const control={isConnected:true,value:current,options:options.map(value=>({value}))};
+  a.context.monthlyControl=control;return control;
+}
+test('blocked synchronization restores a pending monthly selector without modifying data',()=>{
+  const a=app();a.run("db['2026'].p=[player()]; canEdit=()=>false");
+  const control=monthlyControl(a,'50'),before=a.run('JSON.stringify(db)');
+  a.run("paySelect(0,'50',monthlyControl)");
+  assert.equal(control.value,'');assert.equal(a.run('saves'),0);
+  assert.equal(a.run('JSON.stringify(db)'),before);
+});
+test('blocked edit restores implicit stopped/exempt and custom payment options',()=>{
+  for(const [setup,expected] of [["player('Teste',null,false)",'Parou'],["player('Teste','Isento')",'Isento'],["player('Teste',32.5)",'32.5'],["player('Teste','Conferir')",'']]){
+    const a=app();a.run("db['2026'].p=["+setup+"]; canEdit=()=>false");
+    const control=monthlyControl(a,'50',['','50','Isento','Parou','32.5']),before=a.run('JSON.stringify(db)');
+    a.run("paySelect(0,'50',monthlyControl)");
+    assert.equal(control.value,expected);assert.equal(a.run('saves'),0);assert.equal(a.run('JSON.stringify(db)'),before);
+  }
+});
+test('compensated month reverts forbidden selection, while allowed clearing retains previous financial behavior',()=>{
+  const a=app();a.run("let p=player('Teste',32.5); p.creditId='chope-2026'; db['2026'].p=[p]; canEdit=()=>true;");
+  const control=monthlyControl(a,'Isento',['','50','Isento','Parou','32.5']),before=a.run('JSON.stringify(db)');
+  assert.equal(a.run("creditMonth(D().p[0],Y(),month)"),true);
+  a.run("paySelect(0,'Isento',monthlyControl)");
+  assert.equal(control.value,'32.5');assert.equal(a.run('saves'),0);assert.equal(a.run('JSON.stringify(db)'),before);
+  control.value='';a.run("paySelect(0,'',monthlyControl)");
+  assert.equal(control.value,'');assert.equal(a.run('D().p[0].m[11]'),null);assert.equal(a.run('saves'),1);
+});
+test('successful save updates only the selected month and does not touch detached selector',()=>{
+  const a=app();a.run("db['2026'].p=[player()]; canEdit=()=>true; render=()=>monthlyControl.isConnected=false");
+  const control=monthlyControl(a,'50');a.run("paySelect(0,'50',monthlyControl)");
+  assert.equal(a.run('D().p[0].m[11]'),50);assert.equal(a.run('D().p[0].m[10]'),null);
+  assert.equal(a.run('saves'),1);assert.equal(control.isConnected,false);assert.equal(control.value,'50');
 });
