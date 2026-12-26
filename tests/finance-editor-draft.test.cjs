@@ -4,7 +4,7 @@ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const {test}=require('node:test');
 function fixture(html,accept=false) {
  const fields=new Map(),nodes=new Map(),prompts=[],prefs=new Map(),alerts=[];
- let count=0,editable=true,rendered=0,confirmResult=accept;
+ let count=0,editable=true,rendered=0,confirmResult=accept,valueResponse=null;const valuePrompts=[];
  const year={value:'2026'};nodes.set('year',year);
  const ids={
   'income-form':['income-description','income-value','income-cash'],
@@ -28,13 +28,13 @@ function fixture(html,accept=false) {
   });
  }
  for(const id of ['income-error','extra-error','cash-adjustment-error','income-add','extra-add','cash-adjustment-add'])nodes.set(id,{focus(){},hidden:false});
- const ctx=vm.createContext({document:{getElementById:id=>nodes.get(id)||fields.get(id)||null,activeElement:{}},localStorage:{getItem:k=>prefs.get(k)??null,setItem:(k,v)=>prefs.set(k,v)},Intl,setTimeout,clearTimeout,confirm(s){prompts.push(s);return confirmResult},alert(s){alerts.push(s)}});
+ const ctx=vm.createContext({document:{getElementById:id=>nodes.get(id)||fields.get(id)||null,activeElement:{}},localStorage:{getItem:k=>prefs.get(k)??null,setItem:(k,v)=>prefs.set(k,v)},Intl,setTimeout,clearTimeout,prompt(s,v){valuePrompts.push([s,v]);return valueResponse},confirm(s){prompts.push(s);return confirmResult},alert(s){alerts.push(s)}});
  require(path.join(root,'tests','vm-browser-fixture.cjs')).browserSurface(ctx);
  new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]).runInContext(ctx);
  ctx.onSave=()=>count++;ctx.isEditable=()=>editable;ctx.onRender=()=>{rendered++;for(const id of Object.keys(ids))nodes.get(id).replaceChildren()};
  const run=code=>vm.runInContext(code,ctx);
  run(`const blankYear=()=>({p:[],g:[],fine:[],s:{},assadores:[],f:{'Horário (Campo)':Array(12).fill(null),Extra:Array(12).fill(null),'Outras Entradas/Saldos':Array(12).fill(null)}});db={'2026':blankYear(),'2027':blankYear()};initial=JSON.parse(JSON.stringify(db));tab='Financeiro';month=0;render=()=>{incomeDraft=extraDraft=cashAdjustmentDraft=null;onRender()};save=()=>onSave();canEdit=()=>isEditable();`);
- return {run,fields,nodes,prompts,alerts,yes(v){confirmResult=v},permit(v){editable=v},get count(){return count},get rendered(){return rendered},get db(){return run('JSON.stringify(db)')}};
+ return {run,fields,nodes,prompts,alerts,valuePrompts,response(v){valueResponse=v},yes(v){confirmResult=v},permit(v){editable=v},get count(){return count},get rendered(){return rendered},get db(){return run('JSON.stringify(db)')}};
 }
 const open=['openIncomeForm(-1)','extraForm(-1)','openCashAdjustment()'];
 const prefix=['income','extra','cash-adjustment'];
@@ -129,3 +129,27 @@ test('deleting a noncash sponsorship warns about dirty draft without changing ca
  assert.equal(f.run("D().f['Outras Entradas/Saldos'][0]"),70);assert.equal(f.run("D().f.Extra[0]"),60);
  assert.equal(f.run('D().otherIncomeNonCash[0].length'),0);assert.equal(f.count,1);assert.equal(f.rendered,1);
 });
+
+function categoryFixture(accept){
+ const f=fixture(html,accept);
+ f.run("D().f.Churrasco=Array(12).fill(0);D().f.Churrasco[0]=10;D().f.Churrasco[1]=77;");
+ return f;
+}
+const editCategory="finance(Object.keys(D().f).indexOf('Churrasco'))";
+for(let i=0;i<open.length;i++){
+ for(const scenario of ['refuse','accept','unchanged','cancel','invalid','negative','readonly']){
+  test('category '+prefix[i]+' '+scenario,()=>{
+   const f=categoryFixture(scenario==='accept');f.run(open[i]);const old=f.fields.get(changed[i]);if(scenario!=='unchanged')old.value=fieldValues[i];
+   const before=f.db;
+   f.response(({cancel:null,invalid:'abc',negative:'-4'})[scenario]??(scenario==='cancel'?null:'12,34'));if(scenario==='readonly')f.permit(false);
+   f.run(editCategory);
+   assert.equal(f.valuePrompts.length,1);assert.equal(f.valuePrompts[0][0],'Churrasco');assert.equal(f.valuePrompts[0][1],10);
+   const warns=['refuse','accept'].includes(scenario);assert.equal(f.prompts.length,warns?1:0);
+   if(warns)assert.match(f.prompts[0],/Salvar o valor de Churrasco e descartar as alterações não salvas/);
+   const applied=['accept','unchanged'].includes(scenario);
+   if(applied){assert.equal(f.count,1);assert.equal(f.rendered,1);assert.equal(f.run('D().f.Churrasco[0]'),12.34);assert.equal(f.run('D().f.Churrasco[1]'),77);assert.equal(f.run('activeFinanceDraft()'),null);const expected=JSON.parse(before);expected['2026'].f.Churrasco[0]=12.34;assert.deepEqual(JSON.parse(f.db),expected);}
+   else{assert.equal(f.count,0);assert.equal(f.rendered,0);assert.equal(f.db,before);assert.equal(f.fields.get(changed[i]),old);assert.equal(old.value,fieldValues[i]);}
+  });
+ }
+}
+test('no draft category editing retains one value prompt, no confirmation',()=>{const f=categoryFixture();f.response('22');f.run(editCategory);assert.equal(f.valuePrompts.length,1);assert.equal(f.prompts.length,0);assert.equal(f.run('D().f.Churrasco[0]'),22);assert.equal(f.count,1);});
