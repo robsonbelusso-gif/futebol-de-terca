@@ -5,7 +5,7 @@ const root=path.join(__dirname,'..');
 
 function app(){
   const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='year'?'2026':'',innerHTML:'',attributes:{},setAttribute(k,v){this.attributes[k]=String(v)},addEventListener(){}});return nodes.get(id)};
-  const ctx=vm.createContext({document:{getElementById:el},localStorage:{getItem:()=>null},Intl,setTimeout,clearTimeout,alert(){}});
+  const ctx=vm.createContext({document:{getElementById:id=>['gd','gr','gb'].includes(id)?null:el(id)},localStorage:{getItem:()=>null},Intl,setTimeout,clearTimeout,alert(){}});
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   // Browser event subscriptions are registered but not dispatched in unit fixtures.
   require('./vm-browser-fixture.cjs').browserSurface(ctx);
