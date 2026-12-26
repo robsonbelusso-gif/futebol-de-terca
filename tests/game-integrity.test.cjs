@@ -100,3 +100,48 @@ test('unplayed/invalid/no-edit payment never prompts or saves',()=>{
  a.run("payField(-1);payField(8);payField(0);editable=false;payField(1);persistGame(1,'2026-12-16','3','1');deleteGame(1)");
  assert.equal(a.prompts.length,0);assert.equal(a.dialogs.length,0);assert.equal(a.run('saves'),0);
 });
+
+function gameFields(a, red, blue, date='2026-12-15'){
+  const state={focused:''};
+  for(const [id,value] of [['gd',date],['gr',red],['gb',blue]])
+    a.fields[id]={value,validity:{valid:true,badInput:false},focus(){state.focused=id}};
+  return state;
+}
+test('unfinished numeric text in both score fields cannot clear a recorded unpaid score or its payable',()=>{
+ const a=setup();a.data.g=[['2026-12-15',2,1,100,null]];
+ const state=gameFields(a,'',''),before=JSON.stringify(a.data.g);
+ for(const id of ['gr','gb'])a.fields[id].validity={badInput:true,valid:false};
+ a.run('saveGame(0)');
+ assert.equal(JSON.stringify(a.data.g),before);assert.equal(a.run('pending(D())'),100);
+ assert.equal(a.run('saves'),0);assert.equal(a.dialogs.length,1);assert.match(a.dialogs[0],/Confira a data e os dois placares/);assert.equal(state.focused,'gr');
+ assert.equal(a.fields.gr.validity.badInput,true);assert.equal(a.fields.gb.validity.badInput,true);
+});
+test('unfinished numeric text plus a legitimately blank score cannot create an unplayed game',()=>{
+ const a=setup();const state=gameFields(a,'','');a.fields.gb.validity={valid:false,badInput:true};
+ a.run('saveGame(-1)');assert.equal(a.data.g.length,0);assert.equal(a.run('saves'),0);
+ assert.equal(a.dialogs.length,1);assert.equal(state.focused,'gb');
+});
+test('native invalid date or fractional score returns focus without a save',()=>{
+ const a=setup();const state=gameFields(a,'1.5','0');
+ a.fields.gr.validity={badInput:false,valid:false};a.run('saveGame(-1)');
+ assert.equal(a.data.g.length,0);assert.equal(a.run('saves'),0);assert.equal(state.focused,'gr');
+ a.fields.gr.value='1';a.fields.gr.validity={badInput:false,valid:true};a.fields.gd.validity={badInput:true,valid:false};a.fields.gd.value='';
+ a.run('saveGame(-1)');assert.equal(a.run('saves'),0);assert.equal(state.focused,'gd');assert.equal(a.dialogs.length,2);
+});
+test('intentionally blank valid fields still schedule a game or clear an unpaid score; zero still counts as a played score',()=>{
+ const a=setup();gameFields(a,'','');a.run('saveGame(-1)');
+ assert.deepEqual(JSON.parse(JSON.stringify(a.data.g)),[['2026-12-15',null,null]]);
+ gameFields(a,'0','0');a.run('saveGame(0)');
+ assert.deepEqual(JSON.parse(JSON.stringify(a.data.g)),[['2026-12-15',0,0,120,null]]);assert.equal(a.run('pending(D())'),120);
+ gameFields(a,'','');a.run('saveGame(0)');
+ assert.deepEqual(JSON.parse(JSON.stringify(a.data.g)),[['2026-12-15',null,null]]);assert.equal(a.run('pending(D())'),0);assert.equal(a.run('saves'),3);
+ assert.equal(a.dialogs.length,0);
+});
+test('paid score protection remains unchanged and blocked editing does not validate or alter the form',()=>{
+ const a=setup();a.data.g=[['2026-12-15',0,0,100,'2026-12-16']];
+ const before=JSON.stringify(a.data.g),state=gameFields(a,'','');
+ a.run('saveGame(0)');assert.match(a.dialogs[0],/campo pago/);
+ a.fields.gr.validity={badInput:true,valid:false};a.run('editable=false;saveGame(0)');
+ assert.equal(a.dialogs.length,1);assert.equal(state.focused,'');assert.equal(JSON.stringify(a.data.g),before);
+ assert.equal(a.run('saves'),0);assert.equal(a.run('fieldCost(D(),11)'),100);
+});

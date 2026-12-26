@@ -264,7 +264,16 @@ function persistGame(i,date,r,b){
     games.sort((a,b)=>a[0].localeCompare(b[0]));
   });
 }
-function saveGame(i){persistGame(i,$('gd').value,$('gr').value,$('gb').value)}
+function saveGame(i){
+  if(!canEdit())return;
+  const fields=['gd','gr','gb'].map($);
+  if(fields.some(field=>!field))return;
+  // A number input with incomplete text can expose an empty .value. Do not
+  // mistake invalid text for intentionally blank scores and remove a result.
+  const invalid=fields.find(field=>field.validity?.badInput||field.validity?.valid===false);
+  if(invalid){alert('Confira a data e os dois placares.');invalid.focus?.();return;}
+  persistGame(i,...fields.map(field=>field.value));
+}
 function game(i){
   if(!canEdit())return;
   const g=D().g[i]||[Y()+'-01-01',null,null],date=prompt('Data AAAA-MM-DD',g[0]);
