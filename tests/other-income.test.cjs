@@ -8,8 +8,8 @@ function setup(){
  const nodes=new Map(),el=id=>{if(!nodes.has(id))nodes.set(id,{value:id==='income-cash'?'yes':'',innerHTML:'',textContent:'',hidden:true,focus(){},scrollIntoView(){},replaceChildren(){this.innerHTML='';}});return nodes.get(id)};
  const year=()=>({f:{'Outras Entradas/Saldos':Array(12).fill(null)}}),db={'2026':year(),'2027':year()};
  const context=vm.createContext({db,$:el,months:['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'],money:v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),sum:a=>a.reduce((n,x)=>n+(x||0),0),esc:x=>String(x).replace(/[<&"']/g,c=>({'<':'&lt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c])),confirm:()=>true});
- vm.runInContext("let year='2027',month=0,tab='Financeiro',saves=0,editable=true;const Y=()=>year,D=()=>db[year],canEdit=()=>editable,requireViewMonth=()=>month>=0&&month<=11,change=fn=>{if(editable){fn();saves++}};",context);
- vm.runInContext(src.slice(start,end),context);
+ vm.runInContext("let year='2027',month=0,tab='Financeiro',saves=0,editable=true;let extraDraft=null;const Y=()=>year,D=()=>db[year],canEdit=()=>editable,requireViewMonth=()=>month>=0&&month<=11,change=fn=>{if(editable){fn();saves++}};",context);
+ vm.runInContext((src.slice(src.indexOf('function activeFinanceDraft'),src.indexOf('function applyPeriod')))+src.slice(start,end),context);
  return {db,el,run:s=>vm.runInContext(s,context)};
 }
 test('four individual sponsorships preserve legacy aggregate exactly once and persist across reload',()=>{

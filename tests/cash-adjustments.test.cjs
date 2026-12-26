@@ -8,8 +8,8 @@ function app(){
  for(const id of ['cash-adjustment-form','cash-adjustment-error','cash-adjustment-direction','cash-adjustment-value','cash-adjustment-reason','cash-adjustment-add'])fields[id]={focus(){},scrollIntoView(){},replaceChildren(){}};
  const ctx=vm.createContext({db,$:id=>fields[id],money:n=>n.toFixed(2),esc:String,confirm:()=>true,sum:a=>a.reduce((n,x)=>n+(x||0),0),fieldCost:()=>0});
  const pick=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b));
- vm.runInContext("let year='2026',tab='Financeiro',editable=true,saves=0;const Y=()=>year,D=()=>db[year],canEdit=()=>editable,change=fn=>{fn();saves++};",ctx);
- vm.runInContext(pick('function incomeCents','function incomeState')+pick('function parseIncomeValue','function writeIncomeItems')+pick('function totals(d)','function monthlyStatusClass')+pick('function openingRecord','function yearCarryInfo')+pick('function cashAdjustmentState','function renderFinancePeriod'),ctx);
+ vm.runInContext("let year='2026',tab='Financeiro',editable=true,saves=0;let incomeDraft=null,extraDraft=null;const Y=()=>year,D=()=>db[year],canEdit=()=>editable,change=fn=>{fn();saves++};",ctx);
+ vm.runInContext((src.slice(src.indexOf('function activeFinanceDraft'),src.indexOf('function applyPeriod')))+pick('function incomeCents','function incomeState')+pick('function parseIncomeValue','function writeIncomeItems')+pick('function totals(d)','function monthlyStatusClass')+pick('function openingRecord','function yearCarryInfo')+pick('function cashAdjustmentState','function renderFinancePeriod'),ctx);
  const run=code=>vm.runInContext(code,ctx);
  const enter=(amount,direction,reason)=>{fields['cash-adjustment-value'].value=amount;fields['cash-adjustment-direction'].value=direction;fields['cash-adjustment-reason'].value=reason;run('saveCashAdjustment({preventDefault(){}})');};
  return {db,fields,run,enter};
