@@ -95,3 +95,33 @@ test('blocked edit restores switch and leaves draft intact without asking to dis
   assert.equal(control.checked,false);assert.equal(f.prompts.length,0);assert.equal(f.fields.get('gr').value,'9');
   assert.equal(f.renders,0);assert.equal(f.saves,0);assert.equal(f.state,state);
 });
+
+test('canceling a dirty score and declining confirmation preserves the original form and all state',()=>{
+  const f=fixture(false),state=f.state,pref=f.stored.get('futebol-view-preferences-v1');
+  f.fields.get('gr').value='9';const form=f.form.innerHTML;
+  f.run('gameFormTrigger={isConnected:true,focus(){throw Error("unexpected focus")}};cancelGameForm()');
+  assert.equal(f.prompts.length,1);assert.match(f.prompts[0],/Cancelar a edição/);
+  assert.equal(f.form.innerHTML,form);assert.equal(f.fields.get('gr').value,'9');
+  assert.equal(f.run('gameFormYear'),'2026');assert.equal(f.state,state);assert.equal(f.stored.get('futebol-view-preferences-v1'),pref);
+  assert.equal(f.saves,0);assert.equal(f.renders,0);
+});
+test('canceling invalid numeric input asks to discard even if the value appears unchanged',()=>{
+  const f=fixture(false),state=f.state;
+  f.fields.get('gb').validity.badInput=true;
+  f.run('cancelGameForm()');
+  assert.equal(f.prompts.length,1);assert.equal(f.fields.get('gb').validity.badInput,true);
+  assert.equal(f.state,state);assert.equal(f.saves,0);assert.equal(f.renders,0);
+});
+test('confirming cancellation clears only the draft, restores focus and never saves',()=>{
+  const f=fixture(true),state=f.state;
+  f.fields.get('gd').value='2026-12-09';
+  f.run('var cancelFocusCount=0;gameFormTrigger={isConnected:true,focus(o){if(o.preventScroll)cancelFocusCount++}};cancelGameForm()');
+  assert.equal(f.prompts.length,1);assert.equal(f.run('cancelFocusCount'),1);
+  assert.equal(f.form.innerHTML,'');assert.equal(f.run('gameFormYear'),null);assert.equal(f.run('gameFormTrigger'),null);
+  assert.equal(f.state,state);assert.equal(f.saves,0);assert.equal(f.renders,0);
+});
+test('canceling an untouched score closes without confirmation or saves',()=>{
+  const f=fixture(false),state=f.state;f.run('cancelGameForm()');
+  assert.equal(f.prompts.length,0);assert.equal(f.form.innerHTML,'');
+  assert.equal(f.state,state);assert.equal(f.saves,0);assert.equal(f.renders,0);
+});
