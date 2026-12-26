@@ -350,7 +350,7 @@ function renderExtras(d,annual){
   }
   return html+(rows.length?'<ul class="income-rows">'+rows.join('')+'</ul>':'<p>Nenhuma despesa extra registrada neste período.</p>')+'</section>';
 }
-function finance(i){if(!requireViewMonth())return;let k=Object.keys(D().f)[i];if(k==='Extra'){extraForm(-1);return}if(k==='Outras Entradas/Saldos'){openIncomeForm(-1);return}let v=prompt(k==='Receita do Mês'?'Receita do Mês (informativa): não altera o saldo do caixa. Para registrar dinheiro recebido, use Outras entradas.':k,D().f[k][month]??0);if(v===null||!Number.isFinite(+v.replace(',','.'))||+v.replace(',','.')<0)return;change(()=>D().f[k][month]=+v.replace(',','.'))}let fineStatus='all';
+function finance(i){if(!requireViewMonth())return;let k=Object.keys(D().f)[i];if(k==='Extra'){extraForm(-1);return}if(k==='Outras Entradas/Saldos'){openIncomeForm(-1);return}let v=prompt(k==='Receita do Mês'?'Receita do Mês (informativa): não altera o saldo do caixa. Para registrar dinheiro recebido, use Outras entradas.':k,D().f[k][month]??0);if(v===null||!Number.isFinite(+v.replace(',','.'))||+v.replace(',','.')<0)return;if(!canEdit())return;if(financeDraftIsDirty()&&!confirm('Salvar o valor de '+k+' e descartar as alterações não salvas no formulário financeiro?'))return;change(()=>D().f[k][month]=+v.replace(',','.'))}let fineStatus='all';
 function visibleFines(fines){return fines.map((row,i)=>({row,i})).filter(({row})=>fineStatus==='all'||(fineStatus==='paid')===!!row.paid)}
 function fineCountText(fines,visible){return visible.length+' de '+fines.length+' '+(fines.length===1?'multa':'multas')}
 function renderFines(){
