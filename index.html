@@ -1066,7 +1066,9 @@ function seasonChampion(d = D()) {
 
 function setSeasonEnded(ended, control) {
   if (typeof ended !== 'boolean') return;
-  change(() => { D().seasonEnded = ended; });
+  if (canEdit() && mayDiscardGameDraft('Mudar o encerramento da temporada')) {
+    change(() => { D().seasonEnded = ended; });
+  }
   if (control?.isConnected) control.checked = D().seasonEnded === true;
 }
 

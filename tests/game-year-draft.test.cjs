@@ -23,11 +23,13 @@ function fixture(confirmed, originalYear='2026'){
   require('./vm-browser-fixture.cjs').browserSurface(ctx);
   new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]).runInContext(ctx);
   ctx.onRender=()=>{renders++;clear();};ctx.onSave=()=>{saves++;};
+  ctx.canEdit=()=>true;
   const run=code=>vm.runInContext(code,ctx);
   run(`db={'2026':{g:[['2026-12-08',2,1]],p:[]},'2027':{g:[['2027-01-05',3,0]],p:[]}};
     tab='Jogos';gamesMonth=4;month=7;day='${originalYear}-05-03';render=()=>onRender();save=()=>onSave();
     teamName=k=>k;gameForm(0);saveViewPreferences()`);
   return {run,year,fields,form,prompts,stored,get renders(){return renders},get saves(){return saves},
+    toggleSeason(next){const control={checked:next,isConnected:true};ctx.seasonControl=control;run('setSeasonEnded('+JSON.stringify(next)+',seasonControl)');return control;},
     choose(next){year.value=next;run('selectExercise('+JSON.stringify(next)+')')}, get state(){return run('JSON.stringify(db)')}};
 }
 test('declining native exercise change preserves dirty score, year, date, filters, saved view and both datasets',()=>{
@@ -61,4 +63,35 @@ test('cancelled form does not cause stale guards on switch',()=>{
 test('reopened new game retains original exercise and no operational changes',()=>{
   const f=fixture(false),state=f.state;f.run('gameForm(-1)');f.fields.get('gd').value='2026-05-12';
   f.choose('2027');assert.equal(f.prompts.length,1);assert.equal(f.year.value,'2026');assert.equal(f.fields.get('gd').value,'2026-05-12');assert.equal(f.state,state);
+});
+
+test('declining season closure retains draft and restores switch without saving or rendering',()=>{
+  const f=fixture(false),state=f.state;f.fields.get('gr').value='9';
+  const control=f.toggleSeason(true);
+  assert.equal(f.prompts.length,1);assert.match(f.prompts[0],/encerramento da temporada/);
+  assert.equal(control.checked,false);assert.equal(f.fields.get('gr').value,'9');
+  assert.equal(f.renders,0);assert.equal(f.saves,0);assert.equal(f.state,state);
+});
+test('declining reopening retains bad numeric input and the checked switch',()=>{
+  const f=fixture(false);f.run('D().seasonEnded=true');const state=f.state;
+  f.fields.get('gb').validity.badInput=true;const control=f.toggleSeason(false);
+  assert.equal(f.prompts.length,1);assert.equal(control.checked,true);
+  assert.equal(f.fields.get('gb').validity.badInput,true);assert.equal(f.renders,0);assert.equal(f.saves,0);assert.equal(f.state,state);
+});
+test('confirming season closure saves only the flag, not the draft score',()=>{
+  const f=fixture(true),state=JSON.parse(f.state);f.fields.get('gr').value='9';
+  const control=f.toggleSeason(true);state['2026'].seasonEnded=true;
+  assert.equal(f.prompts.length,1);assert.equal(control.checked,true);
+  assert.equal(f.form.innerHTML,'');assert.equal(f.renders,1);assert.equal(f.saves,1);
+  assert.deepEqual(JSON.parse(f.state),state);
+});
+test('clean form closes season without confirmation',()=>{
+  const f=fixture(false);const control=f.toggleSeason(true);
+  assert.equal(f.prompts.length,0);assert.equal(control.checked,true);assert.equal(f.saves,1);assert.equal(f.renders,1);
+});
+test('blocked edit restores switch and leaves draft intact without asking to discard',()=>{
+  const f=fixture(false),state=f.state;f.fields.get('gr').value='9';f.run('canEdit=()=>false');
+  const control=f.toggleSeason(true);
+  assert.equal(control.checked,false);assert.equal(f.prompts.length,0);assert.equal(f.fields.get('gr').value,'9');
+  assert.equal(f.renders,0);assert.equal(f.saves,0);assert.equal(f.state,state);
 });
