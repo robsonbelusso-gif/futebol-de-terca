@@ -196,3 +196,85 @@ test('successful save updates only the selected month and does not touch detache
   assert.equal(a.run('D().p[0].m[11]'),50);assert.equal(a.run('D().p[0].m[10]'),null);
   assert.equal(a.run('saves'),1);assert.equal(control.isConnected,false);assert.equal(control.value,'50');
 });
+
+function collectionFixture() {
+  const a=app(), attempts=[];
+  a.context.navigator={clipboard:{writeText(text){return new Promise((resolve,reject)=>attempts.push({text,resolve,reject}));}}};
+  a.run("db['2026'].p=[player('Exemplo')]");
+  const state=a.run('JSON.stringify(db)');
+  const box={value:'Resumo fictício',hidden:true,focusCount:0,focus(){this.focusCount++;},select(){},setSelectionRange(){}};
+  const feedback={textContent:''};
+  function disclosure(){
+    return {isConnected:true,observers:new Set(),_open:true,
+      get open(){return this._open;},
+      set open(value){
+        if(value===this._open)return;
+        this._open=value;
+        for(const observer of this.observers){
+          observer.records.push({attributeName:'open'});
+          queueMicrotask(()=>{const records=observer.takeRecords();if(records.length)observer.callback(records);});
+        }
+      },
+      querySelector(sel){return sel==='textarea'?box:feedback;}};
+  }
+  a.context.MutationObserver=class{
+    constructor(callback){this.callback=callback;this.records=[];}
+    observe(target,options){assert.equal(options.attributes,true);assert.equal(options.attributeFilter.join(','),'open');this.target=target;target.observers.add(this);}
+    takeRecords(){return this.records.splice(0);}
+    disconnect(){this.target?.observers.delete(this);this.records=[];}
+  };
+  const panel=disclosure(),otherPanel=disclosure();
+  a.context.copyButton={closest(){return panel;}};
+  return {a, attempts,box,feedback,panel,otherPanel,copy:()=>a.run('copyMonthlyCollection(copyButton)'), unchanged(){assert.equal(a.run('JSON.stringify(db)'),state);assert.equal(a.run('saves'),0);}};
+}
+test('monthly collection: late failure cannot replace newer copy success',async()=>{
+  const f=collectionFixture(), first=f.copy(), second=f.copy();
+  assert.deepEqual(f.attempts.map(x=>x.text),['Resumo fictício','Resumo fictício']);
+  f.attempts[1].resolve();await second;f.attempts[0].reject(Error('blocked'));await first;
+  assert.match(f.feedback.textContent,/Resumo copiado/);assert.equal(f.box.hidden,true);assert.equal(f.box.focusCount,0);f.unchanged();
+});
+test('monthly collection: late success cannot hide newer manual-copy fallback',async()=>{
+  const f=collectionFixture(), first=f.copy(), second=f.copy();
+  f.attempts[1].reject(Error('blocked'));await second;f.attempts[0].resolve();await first;
+  assert.match(f.feedback.textContent,/Não foi possível/);assert.equal(f.box.hidden,false);assert.equal(f.box.focusCount,1);f.unchanged();
+});
+test('monthly collection: closed disclosure ignores delayed failure',async()=>{
+  const f=collectionFixture(), pending=f.copy();
+  f.panel.open=false;f.attempts[0].reject(Error('blocked'));await pending;
+  assert.equal(f.feedback.textContent,'');assert.equal(f.box.hidden,true);assert.equal(f.box.focusCount,0);f.unchanged();
+});
+test('monthly collection: detached disclosure ignores delayed failure',async()=>{
+  const f=collectionFixture(), pending=f.copy();
+  f.panel.isConnected=false;f.attempts[0].reject(Error('blocked'));await pending;
+  assert.equal(f.feedback.textContent,'');assert.equal(f.box.hidden,true);assert.equal(f.box.focusCount,0);f.unchanged();
+});
+test('monthly collection: ordinary copy failure still offers selectable text',async()=>{
+  const f=collectionFixture(), pending=f.copy();
+  f.attempts[0].reject(Error('blocked'));await pending;
+  assert.match(f.feedback.textContent,/Não foi possível/);assert.equal(f.box.hidden,false);assert.equal(f.box.focusCount,1);f.unchanged();
+});
+
+test('monthly collection: close and reopen invalidates old promise; new click works',async()=>{
+  const f=collectionFixture(), stale=f.copy();
+  f.panel.open=false;f.panel.open=true;
+  await Promise.resolve(); // observer delivers open-attribute mutations
+  f.attempts[0].reject(Error('blocked'));await stale;
+  assert.equal(f.feedback.textContent,'');assert.equal(f.box.hidden,true);assert.equal(f.box.focusCount,0);
+  assert.equal(f.panel.observers.size,0);
+  const fresh=f.copy();f.attempts[1].resolve();await fresh;
+  assert.match(f.feedback.textContent,/Resumo copiado/);assert.equal(f.box.hidden,true);assert.equal(f.panel.observers.size,0);f.unchanged();
+});
+test('monthly collection: queued attribute record invalidates stale success before observer dispatch',async()=>{
+  const f=collectionFixture(), stale=f.copy();
+  f.attempts[0].resolve();f.panel.open=false;f.panel.open=true;
+  await stale;
+  assert.equal(f.feedback.textContent,'');assert.equal(f.box.hidden,true);assert.equal(f.panel.observers.size,0);f.unchanged();
+});
+test('monthly collection: unrelated disclosure changes do not invalidate copy and earlier observer is retired',async()=>{
+  const f=collectionFixture(), stale=f.copy(), fresh=f.copy();
+  assert.equal(f.panel.observers.size,1);
+  f.otherPanel.open=false;f.otherPanel.open=true;
+  f.attempts[1].resolve();await fresh;
+  f.attempts[0].reject(Error('blocked'));await stale;
+  assert.match(f.feedback.textContent,/Resumo copiado/);assert.equal(f.panel.observers.size,0);assert.equal(f.otherPanel.observers.size,0);f.unchanged();
+});
