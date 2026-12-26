@@ -76,3 +76,26 @@ test('confirm legitimate toggle or delete retains original operation, exactly on
 test('read-only denied status toggle does not prompt and restores original checkbox',()=>{
  const f=fixture();f.dirty();f.setEditable(false);const c=f.mark(0);assert.equal(c.checked,false);assert.equal(f.prompts.length,0);assert.equal(f.renders,0);assert.equal(f.saves,0);
 });
+
+test('opening a legacy exercise with missing assadores never creates records or saves on view',()=>{
+ const f=fixture();f.run("delete db['2026'].assadores;delete db['2027'].assadores");const state=f.state;
+ for(const year of ['2026','2027','2026']){
+  f.year.value=year;assert.match(f.run('renderGrill()'),/Nenhuma dupla cadastrada neste exercício/);
+  assert.match(f.run('grillWhatsAppText()'),/Nenhuma dupla cadastrada neste período/);
+  assert.equal(f.run('Object.hasOwn(D(),"assadores")'),false);assert.equal(f.state,state);assert.equal(f.saves,0);
+ }
+});
+test('view is independent of edit permission and an explicit first save initializes only its selected exercise',()=>{
+ const f=fixture();f.run("delete db['2026'].assadores;delete db['2027'].assadores");const state=f.state;
+ f.setEditable(false);assert.match(f.run('renderGrill()'),/Nenhuma dupla/);assert.equal(f.state,state);assert.equal(f.saves,0);
+ f.setEditable(true);f.run('renderGrill()');assert.equal(f.state,state);assert.equal(f.saves,0);
+ f.run('grillForm(-1)');f.fields.get('grillDate').value='2026-12-08';f.fields.get('grillBlue').value='Azul A';f.fields.get('grillRed').value='Vermelho B';
+ f.run('grillSubmit({preventDefault(){}},-1)');
+ const expected=JSON.parse(state);expected['2026'].assadores=[{date:'2026-12-08',blue:'Azul A',red:'Vermelho B',done:false}];
+ assert.deepEqual(JSON.parse(f.state),expected);assert.equal(f.saves,1);assert.equal(f.renders,1);
+ assert.match(f.run('renderGrill()'),/Azul A/);assert.equal(f.saves,1);
+});
+test('existing rows and already present empty arrays never write while being displayed',()=>{
+ const f=fixture(),state=f.state;assert.match(f.run('renderGrill()'),/Azul A/);assert.equal(f.state,state);assert.equal(f.saves,0);
+ f.run('D().assadores=[]');const empty=f.state;assert.match(f.run('renderGrill()'),/Nenhuma dupla/);assert.equal(f.state,empty);assert.equal(f.saves,0);
+});
