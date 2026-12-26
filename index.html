@@ -333,7 +333,7 @@ function saveExtra(event){
 function deleteExtra(i){
   if(!requireViewMonth()||!canEdit())return;
   const state=extraState(D(),month),item=state.items[i];
-  if(state.conflict||!item||!confirm('Excluir a despesa "'+item.description+'" de '+money(item.value)+'? O saldo será atualizado.'))return;
+  if(state.conflict||!item||!confirmFinanceDeletion('Excluir a despesa "'+item.description+'" de '+money(item.value)+'? O saldo será atualizado.'))return;
   change(()=>writeExtras(D(),month,state.items.filter((_,index)=>i!==index)));extraDraft=null;$('extra-add')?.focus({preventScroll:true});
 }
 function renderExtras(d,annual){
@@ -517,11 +517,16 @@ function financeDraftValues(ids) { return ids.map(id=>$(id)?.value); }
 function captureFinanceEditor(draft,ids) {
   draft.fields=ids;draft.baseline=financeDraftValues(ids);
 }
+function financeDraftIsDirty(draft=activeFinanceDraft()) {
+  return !!draft&&draft.fields.some((id,i)=>!$(id)||$(id).validity?.badInput||$(id).value!==draft.baseline[i]);
+}
+function confirmFinanceDeletion(message) {
+  return confirm(message+(financeDraftIsDirty()?'\n\nAs alterações não salvas no formulário financeiro serão descartadas.':''));
+}
 function prepareFinanceEditor() {
   const draft=activeFinanceDraft();
   if(!draft)return true;
-  const dirty=draft.fields.some((id,i)=>!$(id)||$(id).validity?.badInput||$(id).value!==draft.baseline[i]);
-  if(dirty&&!confirm('Abrir outro formulário financeiro e descartar as alterações não salvas?'))return false;
+  if(financeDraftIsDirty(draft)&&!confirm('Abrir outro formulário financeiro e descartar as alterações não salvas?'))return false;
   incomeDraft=extraDraft=cashAdjustmentDraft=null;
   for(const id of ['income-form','extra-form','cash-adjustment-form'])$(id)?.replaceChildren();
   return true;
@@ -763,7 +768,7 @@ function saveIncome(event) {
 function deleteIncome(i) {
   if(!requireViewMonth()||!canEdit())return;
   const state=incomeState(D(),month),item=state.items[i];
-  if(state.conflict||!item||!confirm('Excluir a entrada "'+item.description+'" de '+money(item.value)+'? '+(item.cash===false?'O caixa não será alterado.':'O saldo será atualizado.')))return;
+  if(state.conflict||!item||!confirmFinanceDeletion('Excluir a entrada "'+item.description+'" de '+money(item.value)+'? '+(item.cash===false?'O caixa não será alterado.':'O saldo será atualizado.')))return;
   const items=state.items.filter((_,index)=>index!==i);
   change(()=>writeIncomeItems(D(),month,items));incomeDraft=null;$('income-add')?.focus({preventScroll:true});
 }
