@@ -322,21 +322,33 @@ function renderExtras(d,annual){
   return html+(rows.length?'<ul class="income-rows">'+rows.join('')+'</ul>':'<p>Nenhuma despesa extra registrada neste período.</p>')+'</section>';
 }
 function finance(i){if(!requireViewMonth())return;let k=Object.keys(D().f)[i];if(k==='Extra'){extraForm(-1);return}if(k==='Outras Entradas/Saldos'){openIncomeForm(-1);return}let v=prompt(k==='Receita do Mês'?'Receita do Mês (informativa): não altera o saldo do caixa. Para registrar dinheiro recebido, use Outras entradas.':k,D().f[k][month]??0);if(v===null||!Number.isFinite(+v.replace(',','.'))||+v.replace(',','.')<0)return;change(()=>D().f[k][month]=+v.replace(',','.'))}let fineStatus='all';
+function visibleFines(fines){return fines.map((row,i)=>({row,i})).filter(({row})=>fineStatus==='all'||(fineStatus==='paid')===!!row.paid)}
+function fineCountText(fines,visible){return visible.length+' de '+fines.length+' '+(fines.length===1?'multa':'multas')}
 function renderFines(){
-  const fines=D().fine, editable=canEdit();
-  const visible=fines.map((row,i)=>({row,i})).filter(({row})=>fineStatus==='all'||(fineStatus==='paid')===!!row.paid);
+  const fines=D().fine, editable=canEdit(), visible=visibleFines(fines);
   const received=fines.reduce((total,r)=>total+(r.paid?num(r.v):0),0), outstanding=fines.reduce((total,r)=>total+(r.paid?0:num(r.v)),0);
   const controls=editable?'<button id="addFine" type="button" aria-expanded="false" aria-controls="fineForm" onclick="fine()">+ Multa</button>':'';
   return `<div class="card fines-controls">
     <div class="fines-summary" aria-label="Valores no exercício"><div><span>A receber no ano</span><strong>${money(outstanding)}</strong></div><div><span>Recebido no ano</span><strong>${money(received)}</strong></div></div>
     <p>Os totais do ano não mudam ao filtrar.</p>
     <label for="fineFilter">Situação das multas</label><select id="fineFilter" onchange="setFineStatus(this.value)"><option value="all">Todas</option><option value="pending" ${fineStatus==='pending'?'selected':''}>Pendentes</option><option value="paid" ${fineStatus==='paid'?'selected':''}>Pagas</option></select>
-    <p role="status">${visible.length} de ${fines.length} ${fines.length===1?'multa':'multas'}</p>
+    <p id="fineCount" role="status">${fineCountText(fines,visible)}</p>
     ${controls}<div id="fineForm"></div>
     <p>2027: R$ 10 por atraso ou falta de confirmação até terça às 13h. Lançamento manual para evitar cobranças indevidas.</p>
-  </div>`+(visible.length?`<div class="card fines-list"><h2>Multas do exercício</h2><ul>${visible.map(({row,i})=>`<li class="fine-row"><div class="fine-description"><strong>${esc(row.n)}</strong><span>${esc(row.reason)}</span></div><strong>${money(row.v)}</strong><span class="fine-badge">${row.paid?'Pago':'Pendente'}</span>${editable?`<div class="fine-actions"><button type="button" aria-label="${row.paid?'Estornar pagamento':'Confirmar recebimento'} de ${esc(row.n)}" onclick="setFinePaid(${i})">${row.paid?'Estornar pagamento':'Confirmar recebimento'}</button><button type="button" aria-label="Excluir multa de ${esc(row.n)}" onclick="deleteFine(${i})">Excluir</button></div>`:''}</li>`).join('')}</ul></div>`:`<div class="card"><p>${fines.length?'Nenhuma multa com esta situação.':'Nenhuma multa neste exercício.'}</p></div>`);
+  </div><div id="fineResults">${renderFineResults(fines,visible,editable)}</div>`;
 }
-function setFineStatus(value){if(!['all','pending','paid'].includes(value))return;fineStatus=value;render();$('fineFilter')?.focus()}
+function renderFineResults(fines,visible,editable){
+  return (visible.length?`<div class="card fines-list"><h2>Multas do exercício</h2><ul>${visible.map(({row,i})=>`<li class="fine-row"><div class="fine-description"><strong>${esc(row.n)}</strong><span>${esc(row.reason)}</span></div><strong>${money(row.v)}</strong><span class="fine-badge">${row.paid?'Pago':'Pendente'}</span>${editable?`<div class="fine-actions"><button type="button" aria-label="${row.paid?'Estornar pagamento':'Confirmar recebimento'} de ${esc(row.n)}" onclick="setFinePaid(${i})">${row.paid?'Estornar pagamento':'Confirmar recebimento'}</button><button type="button" aria-label="Excluir multa de ${esc(row.n)}" onclick="deleteFine(${i})">Excluir</button></div>`:''}</li>`).join('')}</ul></div>`:`<div class="card"><p>${fines.length?'Nenhuma multa com esta situação.':'Nenhuma multa neste exercício.'}</p></div>`);
+}
+function setFineStatus(value){
+  const field=$('fineFilter'),count=$('fineCount'),results=$('fineResults');
+  if(!field||!count||!results||!['all','pending','paid'].includes(value)||value===fineStatus)return;
+  fineStatus=value;
+  const fines=D().fine,visible=visibleFines(fines);
+  // Keep the existing editor and its unsaved fields untouched when filtering.
+  count.textContent=fineCountText(fines,visible);
+  results.innerHTML=renderFineResults(fines,visible,canEdit());
+}
 function setFinePaid(i){const row=D().fine[i];if(!canEdit()||!row)return;
   if(row.paid&&!confirm('Estornar o pagamento da multa de '+row.n+'? O valor voltará para A receber.'))return;
   change(()=>row.paid=!row.paid);$('fineFilter')?.focus();
