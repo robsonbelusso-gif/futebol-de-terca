@@ -1386,10 +1386,8 @@ function grillSaveRows(rows) {
 }
 
 function renderGrill() {
-  if (D().assadores === undefined && canEdit()) {
-    grillSaveRows(grillSeed(Y()));
-    save();
-  }
+  // Reading a legacy exercise without an assadores field is a view only.
+  // grillRows() supplies an empty list until an explicit edit creates records.
   const rows = grillRows();
   return '<div class="card"><h2>Assadores ' + Y() +
     '</h2><p>Uma dupla na segunda terça-feira de cada mês.</p>' +
