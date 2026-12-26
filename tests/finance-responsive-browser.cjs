@@ -52,6 +52,7 @@ const admin={alerts:2,total:3,server_now:'2026-12-22T22:00:00Z',users:[{email:'f
  if(width<=820){
   assert.deepEqual(await page.locator('#nav>button:visible').evaluateAll(es=>es.map(e=>e.dataset.section)),['Resumo','Jogadores','Jogos','Financeiro']);
   assert.equal(await page.locator('#quickNav').inputValue(),['Resumo','Jogos','Jogadores','Financeiro'].includes(name)?'':name);
+  if(!['Resumo','Jogos','Jogadores','Financeiro'].includes(name))assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('.page-heading h1')),true);
   assert.ok(await page.locator('#nav').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   assert.deepEqual(await page.locator('#nav').locator('button:visible,select:visible').evaluateAll(es=>es.filter(e=>e.getBoundingClientRect().height<44||e.getBoundingClientRect().width<44).map(e=>e.textContent)),[]);
  }else assert.equal(await page.locator('#quickNav').isVisible(),false);
@@ -77,7 +78,7 @@ const admin={alerts:2,total:3,server_now:'2026-12-22T22:00:00Z',users:[{email:'f
  // Restricted account: no Admin button, select option or alert.
  await page.evaluate(()=>{FutebolBilling.subscription={...FutebolBilling.subscription,is_admin:false};tab='Resumo';render()});
  assert.equal(await page.locator('#nav [data-section="Admin"],#quickNav option[value="Admin"],#mobileBillingAlert').count(),0);
- if(width<=820){await page.locator('#quickNav').focus();await page.locator('#quickNav').selectOption('Multas');assert.equal(await page.evaluate(()=>document.activeElement.id),'quickNav');await page.locator('#nav [data-section="Financeiro"]').focus();await page.keyboard.press('Enter');assert.equal(await page.locator('.page-heading h1').innerText(),'Financeiro');assert.equal(await page.evaluate(()=>document.activeElement.dataset.section),'Financeiro');}
+ if(width<=820){await page.locator('#quickNav').focus();await page.locator('#quickNav').selectOption('Multas');assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('.page-heading h1')),true);assert.equal(await page.evaluate(()=>document.activeElement.id==='quickNav'),false);await page.locator('#nav [data-section="Financeiro"]').focus();await page.keyboard.press('Enter');assert.equal(await page.locator('.page-heading h1').innerText(),'Financeiro');assert.equal(await page.evaluate(()=>document.activeElement.dataset.section),'Financeiro');}
  await page.evaluate(()=>{FutebolBilling.subscription={...FutebolBilling.subscription,is_admin:true};tab='Resumo';render()});
  assert.equal(await page.evaluate(()=>window.saveHits),0);
  fs.writeFileSync(out+'/'+width+'-'+state+'.json',JSON.stringify(rows,null,2));

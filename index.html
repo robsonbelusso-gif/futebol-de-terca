@@ -535,10 +535,18 @@ function updateNavHint() {
 }
 function selectQuickTab(picker) {
   const name=picker.value;
-  if(!primaryNavTabs.includes(name)&&availableNavigationTabs().includes(name))selectTab(name);
+  // Release the native picker before rendering; do not focus its replacement.
+  picker.blur();
+  if(!primaryNavTabs.includes(name)&&availableNavigationTabs().includes(name))selectTab(name,true);
   updateNavHint();
+  const hint=$('quickNavLabel'),content=$('out');
+  if(hint&&!hint.hidden&&content){
+    const heading=content.querySelector('h1,h2');
+    const target=heading?.getClientRects().length?heading:content;
+    target.tabIndex=-1;target.focus({preventScroll:true});
+  }
 }
-function selectTab(name) {
+function selectTab(name,fromQuickPicker=false) {
   if (!tabs.includes(name)) return;
   if(!confirmFinanceNavigation('Trocar de seção'))return;
   if (tab === 'Jogadores' && hasPlayerDraft()) {
@@ -548,7 +556,7 @@ function selectTab(name) {
   if (tab === 'Jogos' && $('gd')) {
     if (name === tab || !mayDiscardGameDraft('Sair de Jogos')) return;
   }
-  const nav=$('nav'),source=document.activeElement,keepFocus=nav.contains(source),fromPicker=source?.id==='quickNav';
+  const nav=$('nav'),source=document.activeElement,keepFocus=!fromQuickPicker&&nav.contains(source),fromPicker=source?.id==='quickNav';
   const changed=name!==tab,year=Y();tab=name;saveViewPreferences();render();$('year').value=year;
   const active=nav.querySelector('button[aria-current="page"]');
   const picker=$('quickNav'),hint=$('quickNavLabel');
