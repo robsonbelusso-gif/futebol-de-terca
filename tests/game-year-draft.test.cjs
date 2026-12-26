@@ -1,0 +1,64 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+function fixture(confirmed, originalYear='2026'){
+  const fields=new Map(),stored=new Map(),prompts=[];
+  let renders=0,saves=0,htmlForm='';
+  const year={value:originalYear};
+  const clear=()=>{fields.clear();htmlForm='';};
+  const form={
+    set innerHTML(markup){
+      clear();htmlForm=markup;
+      for (const id of ['gd','gr','gb']) {
+        const match=markup.match(new RegExp('<input id="'+id+'"[^>]*value="([^"]*)"'));
+        assert.ok(match,id);
+        fields.set(id,{value:match[1],defaultValue:match[1],validity:{badInput:false}});
+      }
+    },
+    get innerHTML(){return htmlForm;},
+    replaceChildren:clear,scrollIntoView(){}
+  };
+  const ctx=vm.createContext({document:{getElementById(id){return id==='year'?year:id==='gameForm'?form:fields.get(id)||null;}},localStorage:{getItem:k=>stored.get(k)??null,setItem:(k,v)=>stored.set(k,v)},Intl,setTimeout,clearTimeout,confirm(m){prompts.push(m);return confirmed;},alert(){throw Error('unexpected alert')}});
+  require('./vm-browser-fixture.cjs').browserSurface(ctx);
+  new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]).runInContext(ctx);
+  ctx.onRender=()=>{renders++;clear();};ctx.onSave=()=>{saves++;};
+  const run=code=>vm.runInContext(code,ctx);
+  run(`db={'2026':{g:[['2026-12-08',2,1]],p:[]},'2027':{g:[['2027-01-05',3,0]],p:[]}};
+    tab='Jogos';gamesMonth=4;month=7;day='${originalYear}-05-03';render=()=>onRender();save=()=>onSave();
+    teamName=k=>k;gameForm(0);saveViewPreferences()`);
+  return {run,year,fields,form,prompts,stored,get renders(){return renders},get saves(){return saves},
+    choose(next){year.value=next;run('selectExercise('+JSON.stringify(next)+')')}, get state(){return run('JSON.stringify(db)')}};
+}
+test('declining native exercise change preserves dirty score, year, date, filters, saved view and both datasets',()=>{
+  const f=fixture(false),state=f.state,pref=f.stored.get('futebol-view-preferences-v1');
+  f.fields.get('gr').value='5';const old=f.form.innerHTML;
+  f.choose('2027');
+  assert.equal(f.prompts.length,1);assert.match(f.prompts[0],/Trocar o exercício/);
+  assert.equal(f.year.value,'2026');assert.equal(f.run('day'),'2026-05-03');assert.equal(f.run('month'),7);assert.equal(f.run('gamesMonth'),4);
+  assert.equal(f.form.innerHTML,old);assert.equal(f.fields.get('gr').value,'5');assert.equal(f.stored.get('futebol-view-preferences-v1'),pref);
+  assert.equal(f.renders,0);assert.equal(f.saves,0);assert.equal(f.state,state);
+});
+test('reverse direction: bad numeric input still counts as pending',()=>{
+  const f=fixture(false,'2027');f.fields.get('gb').validity.badInput=true;
+  f.choose('2026');assert.equal(f.prompts.length,1);assert.equal(f.year.value,'2027');assert.equal(f.renders,0);
+});
+test('confirming dirty year change discards just local form, moves year and preserves both datasets',()=>{
+  const f=fixture(true),state=f.state;f.fields.get('gd').value='2026-12-09';f.choose('2027');
+  assert.equal(f.prompts.length,1);assert.equal(f.year.value,'2027');assert.equal(f.form.innerHTML,'');assert.equal(f.run('day'),'2027-01-01');
+  assert.equal(f.renders,1);assert.equal(f.saves,0);assert.equal(f.state,state);assert.equal(JSON.parse(f.stored.get('futebol-view-preferences-v1')).year,'2027');
+});
+test('untouched form may switch without confirmation',()=>{
+  const f=fixture(false);f.choose('2027');assert.equal(f.prompts.length,0);assert.equal(f.year.value,'2027');assert.equal(f.renders,1);
+});
+test('choosing the same year never discards an edited score',()=>{
+  const f=fixture(false);f.fields.get('gb').value='10';f.choose('2026');
+  assert.equal(f.prompts.length,0);assert.equal(f.renders,0);assert.equal(f.fields.get('gb').value,'10');
+});
+test('cancelled form does not cause stale guards on switch',()=>{
+  const f=fixture(false);f.run('cancelGameForm()');f.choose('2027');assert.equal(f.prompts.length,0);assert.equal(f.renders,1);
+});
+test('reopened new game retains original exercise and no operational changes',()=>{
+  const f=fixture(false),state=f.state;f.run('gameForm(-1)');f.fields.get('gd').value='2026-05-12';
+  f.choose('2027');assert.equal(f.prompts.length,1);assert.equal(f.year.value,'2026');assert.equal(f.fields.get('gd').value,'2026-05-12');assert.equal(f.state,state);
+});
