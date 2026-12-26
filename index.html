@@ -1242,19 +1242,34 @@ function renderMonthlyCollection(rows) {
     '<p role="status"></p></details>';
 }
 
+const monthlyCollectionCopies = new WeakMap();
 async function copyMonthlyCollection(button) {
   const panel = button.closest('details'), box = panel?.querySelector('textarea'), feedback = panel?.querySelector('[role="status"]');
-  if (!box || !feedback) return;
+  if (!box || !feedback || !panel.open) return;
+  monthlyCollectionCopies.get(panel)?.observer.disconnect();
+  const attempt = { invalidated: false, observer: null };
+  const observer = new MutationObserver(() => {
+    attempt.invalidated = true;
+    observer.disconnect();
+  });
+  attempt.observer = observer;
+  observer.observe(panel, {attributes:true, attributeFilter:['open']});
+  monthlyCollectionCopies.set(panel, attempt);
+  const isCurrent = () => panel.isConnected && panel.open && monthlyCollectionCopies.get(panel) === attempt &&
+    !attempt.invalidated && !observer.takeRecords().length;
   try {
     await navigator.clipboard.writeText(box.value);
-    if (!panel.isConnected) return;
+    if (!isCurrent()) return;
     box.hidden = true;
     feedback.textContent = 'Resumo copiado. Nenhuma mensagem foi enviada.';
   } catch {
-    if (!panel.isConnected) return;
+    if (!isCurrent()) return;
     box.hidden = false;
     box.focus(); box.select(); box.setSelectionRange(0, box.value.length);
     feedback.textContent = 'Não foi possível copiar automaticamente. Use Copiar no menu do aparelho.';
+  } finally {
+    observer.disconnect();
+    if (monthlyCollectionCopies.get(panel) === attempt) monthlyCollectionCopies.delete(panel);
   }
 }
 
