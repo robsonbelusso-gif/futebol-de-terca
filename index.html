@@ -535,6 +535,13 @@ function selectExercise(year) {
     }
     gameFormTrigger = gameFormYear = null;
   }
+  if (tab === 'Assadores' && hasGrillDraft()) {
+    if (year === grillDraftBaseline.year) return;
+    if (!mayDiscardGrillDraft('Trocar o exercício')) {
+      $('year').value = grillDraftBaseline.year;
+      return;
+    }
+  }
   $('year').value = year;day = year + '-01-01';saveViewPreferences();render();
 }
 const primaryNavTabs=['Resumo','Jogos','Jogadores','Financeiro'];
@@ -579,6 +586,9 @@ function selectTab(name,fromQuickPicker=false) {
   }
   if (tab === 'Jogos' && $('gd')) {
     if (name === tab || !mayDiscardGameDraft('Sair de Jogos')) return;
+  }
+  if (tab === 'Assadores' && hasGrillDraft()) {
+    if (name === tab || !mayDiscardGrillDraft('Sair de Assadores')) return;
   }
   const nav=$('nav'),source=document.activeElement,keepFocus=!fromQuickPicker&&nav.contains(source),fromPicker=source?.id==='quickNav';
   const changed=name!==tab,year=Y();tab=name;saveViewPreferences();render();$('year').value=year;
@@ -1337,15 +1347,35 @@ function grillOptions(team, selected) {
       '>' + esc(name) + '</option>').join('');
 }
 
+const grillDraftFields = ['grillDate','grillBlue','grillRed'];
+let grillDraftBaseline = null;
+function hasGrillDraft() {
+  return grillDraftBaseline !== null && grillDraftFields.every(id => $(id));
+}
+function grillDraftDirty() {
+  return hasGrillDraft() && grillDraftFields.some((id,index) => {
+    const field = $(id);
+    return field.validity?.badInput || field.value !== grillDraftBaseline.values[index];
+  });
+}
+function mayDiscardGrillDraft(action) {
+  return !grillDraftDirty() || confirm(action + ' e descartar as alterações não salvas desta dupla?');
+}
+function cancelGrillForm() {
+  if (!mayDiscardGrillDraft('Cancelar a edição')) return;
+  grillDraftBaseline = null;
+  render();
+}
 function grillForm(index) {
-  if (!canEdit()) return;
+  if (!canEdit() || !mayDiscardGrillDraft('Abrir outro formulário')) return;
   const row = grillRows()[index] || { date: Y() + '-01-01', blue: '', red: '', done: false };
   $('grillForm').innerHTML = '<form class="grill-form" onsubmit="grillSubmit(event,' + index + ')">' +
     '<label>Data<input id="grillDate" type="date" required min="' + Y() + '-01-01" max="' +
     Y() + '-12-31" value="' + esc(row.date) + '"></label>' +
     '<label>' + esc(teamLabel('🔵')) + '<select id="grillBlue">' + grillOptions('🔵', row.blue) + '</select></label>' +
     '<label>' + esc(teamLabel('🔴')) + '<select id="grillRed">' + grillOptions('🔴', row.red) + '</select></label>' +
-    '<div><button type="submit">Salvar dupla</button> <button type="button" onclick="render()">Cancelar</button></div></form>';
+    '<div><button type="submit">Salvar dupla</button> <button type="button" onclick="cancelGrillForm()">Cancelar</button></div></form>';
+  grillDraftBaseline = {year:Y(),values:grillDraftFields.map(id=>$(id).value)};
   $('grillForm').scrollIntoView({ block: 'center' });
 }
 
@@ -1382,7 +1412,12 @@ function grillDone(index, done, control) {
   if (!rows[index]) return;
   if (done && (!rows[index].blue || !rows[index].red)) {
     alert('Defina os dois assadores antes de marcar como concluído.');
-    render();
+    if (hasGrillDraft() && control?.isConnected) control.checked = rows[index].done === true;
+    else render();
+    return;
+  }
+  if (canEdit() && !mayDiscardGrillDraft('Mudar a situação da dupla')) {
+    if (control?.isConnected) control.checked = rows[index].done === true;
     return;
   }
   change(() => grillSaveRows(rows.map((row, rowIndex) => rowIndex === index ? { ...row, done } : { ...row })));
@@ -1391,7 +1426,10 @@ function grillDone(index, done, control) {
 
 function grillDelete(index) {
   if (!canEdit()) return;
-  if (confirm('Excluir esta dupla da escala?')) {
+  const question = grillDraftDirty()
+    ? 'Excluir esta dupla da escala e descartar as alterações não salvas do formulário?'
+    : 'Excluir esta dupla da escala?';
+  if (confirm(question)) {
     change(() => grillSaveRows(grillRows().filter((row, rowIndex) => rowIndex !== index)));
   }
 }
