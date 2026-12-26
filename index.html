@@ -229,6 +229,7 @@ function gameForm(i, trigger) {
   $('game-form-heading')?.focus?.({preventScroll:true});
 }
 function cancelGameForm() {
+  if (!mayDiscardGameDraft('Cancelar a edição')) return;
   $('gameForm').replaceChildren();
   if (gameFormTrigger?.isConnected) gameFormTrigger.focus({preventScroll:true});
   gameFormTrigger = null;
