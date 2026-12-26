@@ -354,7 +354,17 @@ function setFinePaid(i){const row=D().fine[i];if(!canEdit()||!row)return;
   change(()=>row.paid=!row.paid);$('fineFilter')?.focus();
 }
 function deleteFine(i){const row=D().fine[i];if(!canEdit()||!row)return;if(confirm('Excluir a multa de '+row.n+' no valor de '+money(row.v)+'? O financeiro será atualizado.')){change(()=>D().fine.splice(i,1));$('fineFilter')?.focus()}}
+const fineDraftFields=['finePlayer','fineReason','fineOther','fineValue'];
+let fineDraftBaseline=null;
+function hasFineDraft(){return fineDraftBaseline!==null&&fineDraftFields.every(id=>$(id))}
+function fineDraftDirty(){return hasFineDraft()&&fineDraftFields.some((id,index)=>{
+  const field=$(id);
+  return field.validity?.badInput||field.value!==fineDraftBaseline.values[index];
+})}
+function mayDiscardFineDraft(action){return !fineDraftDirty()||confirm(action+' e descartar as alterações não salvas desta multa?')}
 function fine(){if(!canEdit())return;
+  // The add control remains visible while the editor is open.
+  if(hasFineDraft()){$('finePlayer').focus({preventScroll:true});return;}
   let players=D().p.map((p,i)=>[p,i]).filter(([p])=>p.a).sort((a,b)=>a[0].n.localeCompare(b[0].n,'pt-BR'));
   $('fineForm').innerHTML=`<form class="fine-form" onsubmit="event.preventDefault();saveFine()" novalidate>
     <h2>Nova multa</h2><div id="fineError" role="alert"></div>
@@ -364,10 +374,11 @@ function fine(){if(!canEdit())return;
     <label for="fineValue">Valor (R$)</label><input id="fineValue" type="number" min="0.01" step="0.01" inputmode="decimal" value="10" required>
     <div class="fine-actions"><button type="submit">Cadastrar multa</button><button type="button" onclick="closeFine()">Cancelar</button></div>
   </form>`;
+  fineDraftBaseline={year:Y(),values:fineDraftFields.map(id=>$(id).value)};
   $('addFine').setAttribute('aria-expanded','true');$('finePlayer').focus();
 }
 function showFineOther(show){$('fineOtherWrap').hidden=!show;$('fineOther').required=show}
-function closeFine(){$('fineForm').replaceChildren();$('addFine').setAttribute('aria-expanded','false');$('addFine').focus()}
+function closeFine(){fineDraftBaseline=null;$('fineForm').replaceChildren();$('addFine').setAttribute('aria-expanded','false');$('addFine').focus()}
 function fineError(id,message){const field=$(id);$('fineError').textContent=message;field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby','fineError');field.focus()}
 function saveFine(){
   if(!canEdit())return;
@@ -535,6 +546,13 @@ function selectExercise(year) {
     }
     gameFormTrigger = gameFormYear = null;
   }
+  if (tab === 'Multas' && hasFineDraft()) {
+    if (year === fineDraftBaseline.year) return;
+    if (!mayDiscardFineDraft('Trocar o exercício')) {
+      $('year').value = fineDraftBaseline.year;
+      return;
+    }
+  }
   if (tab === 'Assadores' && hasGrillDraft()) {
     if (year === grillDraftBaseline.year) return;
     if (!mayDiscardGrillDraft('Trocar o exercício')) {
@@ -586,6 +604,9 @@ function selectTab(name,fromQuickPicker=false) {
   }
   if (tab === 'Jogos' && $('gd')) {
     if (name === tab || !mayDiscardGameDraft('Sair de Jogos')) return;
+  }
+  if (tab === 'Multas' && hasFineDraft()) {
+    if (name === tab || !mayDiscardFineDraft('Sair de Multas')) return;
   }
   if (tab === 'Assadores' && hasGrillDraft()) {
     if (name === tab || !mayDiscardGrillDraft('Sair de Assadores')) return;
