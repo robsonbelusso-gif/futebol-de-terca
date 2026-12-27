@@ -95,7 +95,7 @@ test('legacy subcent rates disclose rounding difference without changing recorde
  a.run("D().g=[['2026-11-03',1,0,100.005,null],['2026-11-10',1,0,100.005,null],['2026-11-17',1,0,60.01,'2026-11-18']]");
  const before=a.run('JSON.stringify(db)');
  const html=scope(a,'pending','Pendentes',200.01,[0,1]);
- assert.equal(html.split(a.run('money(100.005)')).length-1,2);
+ assert.equal(html.split('<td>'+a.run('money(100.005)')+'</td>').length-1,2);
  assert.match(html,/id="payables-rounding-notice"/);
  assert.match(html,/O total usa os valores registrados e pode diferir da soma dos valores arredondados na tela/);
  assert.doesNotMatch(scope(a,'paid','Pagos',60.01,[2]),/payables-rounding-notice/);
@@ -113,4 +113,59 @@ test('legacy negative subcent values accepted by live finite-number validation d
  const before=a.run('JSON.stringify(db)');
  assert.match(scope(a,'pending','Pendentes',-200.01,[0,1]),/payables-rounding-notice/);
  assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);
+});
+test('same-day rows distinguish scores even while filtered; action names identify game, value and recorded payment',()=>{
+ const a=setup();a.run("D().g=[['2026-11-03',2,1,125.50,null],['2026-11-03',0,3,125.50,'2026-11-04'],['2026-11-10',2,1,null,null],['2026-11-11',null,null,900,null]]");
+ const before=a.run('JSON.stringify(db)');
+ const html=scope(a,'all','Todos',351,[0,2,1]);
+ assert.ok(html.includes('<small class="payables-score">Vermelho 2 × 1 Azul</small>'));
+ assert.ok(html.includes('<small class="payables-score">Vermelho 0 × 3 Azul</small>'));
+ assert.match(html,/aria-label="Confirmar pagamento — Jogo de 03\/11\/2026 · Vermelho 2 × 1 Azul · R\$[^"]+" onclick="payField\(0\)"/);
+ assert.match(html,/aria-label="Estornar — Jogo de 03\/11\/2026 · Vermelho 0 × 3 Azul · R\$[^"]+ · Baixa em 04\/11\/2026" onclick="payField\(1\)"/);
+ const paid=scope(a,'paid','Pagos',125.5,[1]);
+ assert.ok(paid.includes('<small class="payables-score">Vermelho 0 × 3 Azul</small>'));
+ const pending=scope(a,'pending','Pendentes',225.5,[0,2]);
+ assert.ok(pending.includes('<small class="payables-score">Vermelho 2 × 1 Azul</small>'));
+ assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);
+});
+test('payment prompt identifies target and cancel leaves both same-date games and total unchanged',()=>{
+ const a=setup();a.run("D().g=[['2026-11-03',2,1,125.50,null],['2026-11-03',0,3,125.50,null]];canEdit=()=>true;fieldPaymentToday=()=> '2026-12-22';let asked;prompt=(message,date)=>{asked=[message,date];return null};");
+ const before=a.run('JSON.stringify(db)'),balance=a.run('totals(D())[4]');
+ a.run('payField(1)');
+ assert.ok(a.run('asked[0]').includes('Jogo de 03/11/2026 · Vermelho 0 × 3 Azul · '+a.run('money(125.5)')));
+ assert.match(a.run('asked[0]'),/Data real do pagamento \(AAAA-MM-DD\).*baixa será registrada/);
+ assert.equal(a.run('asked[1]'),'2026-12-22');assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('totals(D())[4]'),balance);assert.equal(a.run('saves'),0);
+});
+test('advance confirmation shows game, amount, requested payment date and preserves records on refusal',()=>{
+ const a=setup();a.run("D().g=[['2026-11-03',2,1,125.50,null],['2026-11-03',0,3,125.50,null]];canEdit=()=>true;fieldPaymentToday=()=> '2026-12-22';prompt=()=> '2026-11-02';let question;confirm=message=>{question=message;return false}");
+ const before=a.run('JSON.stringify(db)');
+ a.run('payField(1)');
+ assert.match(a.run('question'),/Pagamento anterior à data do jogo/);
+ assert.ok(a.run('question').includes('Jogo de 03/11/2026 · Vermelho 0 × 3 Azul · '+a.run('money(125.5)')));
+ assert.match(a.run('question'),/pago em 02\/11\/2026/);
+ assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);
+ a.run("confirm=()=>true;payField(1)");
+ assert.equal(a.run('D().g[0][4]'),null);assert.equal(a.run('D().g[1][4]'),'2026-11-02');assert.equal(a.run('saves'),1);
+ assert.deepEqual(JSON.parse(a.run('JSON.stringify(db)')),JSON.parse(before.replace('["2026-11-03",0,3,125.5,null]','["2026-11-03",0,3,125.5,"2026-11-02"]')));
+});
+test('estorno names precise game and payment date, refusal and revocation do not mutate, acceptance restores only target pending',()=>{
+ const a=setup();a.run("D().g=[['2026-11-03',2,1,125.50,'2026-11-04'],['2026-11-03',0,3,125.50,'2026-11-05']];let permitted=true;canEdit=()=>permitted;let question;confirm=message=>{question=message;return false}");
+ const before=a.run('JSON.stringify(db)'),balance=a.run('totals(D())[4]');
+ a.run('payField(1)');
+ assert.ok(a.run('question').includes('Jogo de 03/11/2026 · Vermelho 0 × 3 Azul · '+a.run('money(125.5)')));
+ assert.match(a.run('question'),/Baixa em 05\/11\/2026/);assert.match(a.run('question'),/não representa uma devolução de dinheiro/);
+ assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);assert.equal(a.run('totals(D())[4]'),balance);
+ a.run('confirm=()=>{permitted=false;return true};payField(1)');assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);
+ a.run('permitted=true;confirm=()=>true;payField(1)');
+ assert.equal(a.run('D().g[0][4]'),'2026-11-04');assert.equal(a.run('D().g[1][4]'),null);assert.equal(a.run('saves'),1);
+ assert.equal(a.run('totals(D())[4]'),balance+125.5);
+});
+test('dialog discloses subcent rounding, default and zero values, and malicious legacy date stays escaped in arialabel',()=>{
+ const a=setup();a.run("D().g=[['2026-11-03',2,1,100.005,null],['2026-11-10',1,1,0,null],['2026-11-17',1,0,null,null],['2026-11-24',1,0,80,'<img onerror=bad()>']];canEdit=()=>true;fieldPaymentToday=()=> '2026-12-22';let asked=[];prompt=(label)=>{asked.push(label);return null}");
+ a.run('payField(0);payField(1);payField(2)');
+ const asked=JSON.parse(a.run('JSON.stringify(asked)'));assert.ok(asked[0].includes(a.run('money(100.005)')));assert.match(asked[0],/valor exibido arredondado/);
+ assert.ok(asked[1].includes(a.run('money(0)')));assert.doesNotMatch(asked[1],/arredondado/);
+ assert.ok(asked[2].includes(a.run('money(100)')));assert.doesNotMatch(asked[2],/arredondado/);
+ const html=a.run('renderPayables()');assert.match(html,/aria-label="[^"]+&lt;img onerror=bad\(\)&gt;" onclick="payField\(3\)"/);assert.doesNotMatch(html,/<img/);
+ assert.equal(a.run('saves'),0);
 });
