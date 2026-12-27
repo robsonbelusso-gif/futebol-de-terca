@@ -805,6 +805,14 @@ function yearCarryInfo(year){
   const invalid=target.openingBalance!=null&&(!record||record.fromYear!==String(year));
   return {year:String(year),next,source,target,amount,record,invalid,owed:incomeCents(pending(source)),existingCash:sum(target.f['Outras Entradas/Saldos']||[]),nextBalance:totals(target)[4]};
 }
+// Use the same carry-over consistency check in the on-screen and shared reports.
+function openingNeedsReview(d,year){
+  if(d.openingBalance==null)return false;
+  const record=openingRecord(d),previous=String(Number(year)-1);
+  if(!record||record.fromYear!==previous)return true;
+  const prior=yearCarryInfo(previous);
+  return !!prior&&(prior.amount!==record.amountCents||prior.owed!==0);
+}
 function goToYearClosing(year){
   if(!db?.[year]||!confirmFinanceNavigation('Revisar fechamento de outro exercício'))return;
   month=-1;selectExercise(year);
@@ -966,6 +974,7 @@ function annualShareText(r, year, openingNeedsReview) {
     '',
     'Pendências, multas ainda a receber e benefícios sem caixa não entram no saldo atual.'
   ];
+  if (openingNeedsReview) summary.push('Saldo inicial a conferir: revise o fechamento do exercício anterior. O saldo exibido usa o registro atual.');
   if (openingNeedsReview || r.adjustmentState.conflict || r.discrepancies.length || !r.monthlyMatches || r.benefitNotes.some(note => note.includes('confira'))) {
     summary.push('Há referências ou detalhes a conferir no relatório completo.');
   }
@@ -1018,9 +1027,9 @@ function renderAnnualStatement(d){
     '<div class="statement-breakdown"><p>Mensalidades: '+money(r.monthly)+'<br>Outras entradas: '+money(r.other)+'<br>Multas recebidas: '+money(r.fines)+'</p></div>'+
     line('Despesas pagas',-r.expenses,'statement-expense')+line('Ajustes de conciliação',r.adjustment)+line('Saldo atual do exercício',r.balance,'statement-balance')+'</dl>'+
     '<div class="statement-side"><dl class="statement-ledger">'+line('Horários pendentes',r.owed)+line('Saldo após quitar',r.projected,'statement-projection')+line('Multas ainda a receber',r.outstandingFines)+'</dl><p class="statement-note">Pendências e valores a receber não alteram o caixa até confirmação.</p></div></div>';
-  const openingNeedsReview=d.openingBalance!=null&&!openingRecord(d);
-  html+=renderAnnualShare(r,year,openingNeedsReview);
-  if(openingNeedsReview)html+='<p class="income-warning">Saldo inicial com referência a conferir. Veja Encerramento do caixa.</p>';
+  const reviewOpening=openingNeedsReview(d,year);
+  if(reviewOpening)html+='<p class="income-warning">Saldo inicial a conferir: revise o fechamento do exercício anterior. O saldo exibido usa o registro atual.</p>';
+  html+=renderAnnualShare(r,year,reviewOpening);
   html+='<div class="statement-subsection"><h3>Outras entradas em dinheiro · '+money(r.other)+'</h3><p>Patrocínios e outras entradas que movimentam caixa. Mensalidades e multas já constam no resumo.</p>'+
     (r.cashDetails.length?'<ul class="statement-list">'+r.cashDetails.map(item=>list(months[item.m]+' · '+item.description,item.value)).join('')+'</ul>':'<p>Nenhuma entrada com detalhe conciliado neste exercício.</p>')+'</div>';
   html+='<div class="statement-subsection"><h3>Despesas pagas por categoria · '+money(r.expenses)+'</h3>'+
@@ -1162,10 +1171,8 @@ function renderSummary() {
     '</div><div class="summary-meta"><span>' + played.length + ' jogos realizados</span><span>' +
     d.p.filter(player => player.a).length + ' jogadores ativos</span><span>Exercício ' + Y() + '</span></div>' +
     '<h2 class="section-heading">Desempenho dos times</h2>';
-  const opening=openingRecord(d),previous=String(Number(Y())-1),prior=yearCarryInfo(previous);
   if(!d.p.length&&!d.g.length)html='<section class="card"><h2>Comece pelos jogadores</h2><p>Cadastre o primeiro jogador para montar os times e registrar os jogos do seu grupo.</p><button type="button" onclick="selectTab(\'Jogadores\')">Ir para Jogadores</button></section>'+html;
-  const review=d.openingBalance!=null&&(!opening||opening.fromYear!==previous||prior&&(prior.amount!==opening.amountCents||prior.owed!==0));
-  if(review)html+='<p class="card income-warning">Saldo inicial a conferir. Revise o fechamento do exercício anterior em Financeiro.</p>';
+  if(openingNeedsReview(d,Y()))html+='<p class="card income-warning">Saldo inicial a conferir. Revise o fechamento do exercício anterior em Financeiro.</p>';
   return html + renderSeasonResult(d) + renderStandings(d);
 }
 
