@@ -13,7 +13,7 @@ function app() {
   };
   const context = vm.createContext({
     document: { getElementById: element }, console, Intl,
-    localStorage: { getItem: () => null }, alert: () => {}, setTimeout, clearTimeout
+    localStorage: { getItem: () => null }, alert: () => {}, confirm: () => true, setTimeout, clearTimeout
   });
   const html = fs.readFileSync(process.env.FUTEBOL_TEST_HTML || path.join(root, 'index.html'), 'utf8');
   const inline = html.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -277,4 +277,53 @@ test('monthly collection: unrelated disclosure changes do not invalidate copy an
   f.attempts[1].resolve();await fresh;
   f.attempts[0].reject(Error('blocked'));await stale;
   assert.match(f.feedback.textContent,/Resumo copiado/);assert.equal(f.panel.observers.size,0);assert.equal(f.otherPanel.observers.size,0);f.unchanged();
+});
+
+test('existing cash receipt: refusal restores native selector and exact ledger, including other months/years',()=>{
+  for(const option of ['', 'Isento','Parou','50']){
+    const a=app();a.run("D().p=[player('Pessoa fictícia',32.5)];db['2027'].p=[player('Outro exercício',50)];month=3;");
+    const control=monthlyControl(a,option,['','50','Isento','Parou','32.5']);
+    const before=a.run('JSON.stringify(db)'),balance=a.run('totals(D())[4]'),prompts=[];
+    a.context.confirm=message=>{prompts.push(message);return false;};
+    a.run('paySelect(0,monthlyControl.value,monthlyControl)');
+    assert.equal(prompts.length,1);assert.match(prompts[0],/Pessoa fictícia · Abril de 2026/);
+    assert.match(prompts[0],/Recebido:.*32,50/);assert.match(prompts[0],/saldo do caixa/);assert.match(prompts[0],/não representa devolução/);
+    assert.equal(control.value,'32.5');assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('totals(D())[4]'),balance);assert.equal(a.run('saves'),0);
+  }
+});
+test('existing cash receipt: acceptance changes exactly one month, preserves other months/year and legacy custom values',()=>{
+  for(const [option,expected] of [['',null],['Isento','Isento'],['Parou','Parou'],['50',50]]){
+    const a=app();a.run("D().p=[player('Pessoa fictícia',32.5),player('Outra pessoa',10)];db['2027'].p=[player('Outro exercício',50)];month=3;");
+    const control=monthlyControl(a,option,['','50','Isento','Parou','32.5']);
+    const before=JSON.parse(a.run('JSON.stringify(db)')),balance=a.run('totals(D())[4]'),prompts=[];
+    a.context.confirm=message=>{prompts.push(message);return true;};
+    a.run('paySelect(0,monthlyControl.value,monthlyControl)');
+    before['2026'].p[0].m[3]=expected;assert.deepEqual(JSON.parse(a.run('JSON.stringify(db)')),before);
+    assert.equal(a.run('totals(D())[4]'),balance-32.5+(typeof expected==='number'?expected:0));assert.equal(a.run('saves'),1);assert.equal(prompts.length,1);
+    if(option==='')assert.match(prompts[0],/Sem pagamento registrado/);
+  }
+});
+test('ordinary first receipt, noncash status and same existing cash value do not get an extra confirmation',()=>{
+  for(const [previous,option,expected] of [[null,'50',50],['Isento','50',50],['Parou','Isento','Isento'],[0,'50',50],[50,'50',50]]){
+    const a=app();a.context.previous=previous;a.context.option=option;
+    a.run("D().p=[player('Pessoa fictícia',previous)]");
+    a.context.confirm=()=>{throw Error('Unexpected confirmation')};a.run('paySelect(0,option)');
+    assert.equal(a.run('D().p[0].m[11]'),expected);
+  }
+});
+test('blocked edit does not prompt or mutate existing cash and restores prior select',()=>{
+  const a=app();a.run("D().p=[player('Pessoa fictícia',32.5)];canEdit=()=>false;");
+  const control=monthlyControl(a,'Parou',['','50','Isento','Parou','32.5']),before=a.run('JSON.stringify(db)');
+  a.context.confirm=()=>{throw Error('Unexpected confirmation')};a.run("paySelect(0,'Parou',monthlyControl)");
+  assert.equal(control.value,'32.5');assert.equal(a.run('saves'),0);assert.equal(a.run('JSON.stringify(db)'),before);
+});
+test('credit receipt reconciliation retains its existing guard and cash removal explicitly warns about automatic compensation',()=>{
+  const a=app();a.run("D().p=[player('Pessoa fictícia',32.5)];D().p[0].creditId='chope-2026';");
+  const control=monthlyControl(a,'Isento',['','50','Isento','Parou','32.5']),before=a.run('JSON.stringify(db)'),prompts=[];
+  a.context.confirm=message=>{prompts.push(message);return false;};
+  a.run("paySelect(0,'Isento',monthlyControl)");assert.equal(prompts.length,0);assert.equal(control.value,'32.5');
+  control.value='';a.run("paySelect(0,'',monthlyControl)");assert.equal(prompts.length,1);assert.match(prompts[0],/compensação automática continuará/);
+  assert.equal(control.value,'32.5');assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);
+  a.context.confirm=()=>true;control.value='';a.run("paySelect(0,'',monthlyControl)");
+  assert.equal(a.run('D().p[0].m[11]'),null);assert.equal(a.run('monthlyGroup(D().p[0],Y(),month)'),'paid');assert.equal(a.run('saves'),1);
 });

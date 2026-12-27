@@ -214,7 +214,17 @@ function paySelect(i,v,control){
     syncMonthlySelect(control,player);
     return alert('Esta mensalidade usa o crédito do chope.');
   }
-  change(()=>player.m[month]=v===''?null:v==='Isento'||v==='Parou'?v:Number(v));
+  // An existing cash receipt is part of the financial history; changing the
+  // select must not silently remove or replace it on an accidental touch.
+  const previous=player.m[month], next=v===''?null:v==='Isento'||v==='Parou'?v:Number(v);
+  if(!canEdit()){syncMonthlySelect(control,player);return;}
+  if(typeof previous==='number'&&Number.isFinite(previous)&&previous>0&&previous!==next){
+    const nextLabel=next===null?'Sem pagamento registrado':typeof next==='number'?money(next):next;
+    const creditNotice=creditMonth(player,Y(),month)?' A compensação automática continuará conforme o mês.':'';
+    const message='Alterar mensalidade de '+player.n+' · '+periodMonthNames[month]+' de '+Y()+'?\nRecebido: '+money(previous)+' → '+nextLabel+'.\nO registro e o saldo do caixa serão atualizados. Isso não representa devolução de dinheiro.'+creditNotice;
+    if(!confirm(message)){syncMonthlySelect(control,player);return;}
+  }
+  change(()=>player.m[month]=next);
   // If the edit is blocked, change() does not render; reset the native selector.
   // On a successful edit the old selector is detached by render().
   syncMonthlySelect(control,player);
