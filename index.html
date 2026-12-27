@@ -97,7 +97,16 @@ function payField(i){
   if(date>today)return alert('O pagamento confirmado não pode ter data futura. Informe a data em que o campo foi realmente pago.');
   if(date<g[0]&&!confirm('Pagamento anterior à data do jogo. Confirma que o campo foi realmente pago nessa data?'))return;
   change(()=>g[4]=date);
-}function editRate(){let d=D(),v=prompt('Valor por jogo (apenas próximos jogos)',fieldRate(d));if(v===null||!v.trim())return;let n=Number(v.replace(',','.'));if(!Number.isFinite(n)||n<0)return alert('Valor inválido');change(()=>d.rate=n)}function totals(d){let m=d.p.reduce((s,p)=>s+sum(p.m),0),f=Object.entries(d.f),extra=sum(d.f['Outras Entradas/Saldos']||[]),expenses=f.filter(([k])=>k!=='Outras Entradas/Saldos'&&k!=='Receita do Mês').reduce((s,[k,v])=>s+(k==='Horário (Campo)'?Array.from({length:12},(_,i)=>fieldCost(d,i)).reduce((a,b)=>a+b,0):sum(v)),0),fine=d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0);return [m,extra,fine,expenses,m+extra+fine-expenses+(d.cashAdjustment||0)+openingCash(d)]}function monthlyStatusClass(value){return value==='Isento'?'monthly-status-exempt':value==='Parou'?'monthly-status-stopped':''}function monthlyRecord(value){let className=monthlyStatusClass(value);return className?'<span class="monthly-status '+className+'">'+esc(value)+'</span>':esc(value)}function render(){incomeDraft=null;extraDraft=null;cashAdjustmentDraft=null;setAppLayout();if(typeof FutebolBilling!=="undefined"&&FutebolBilling.gate()){$('headerSettings').hidden=true;updateHeaderActions();if(!$('headerSignOut').hidden)$('nav').replaceChildren();updateNavHint();return;}if(!db){$('nav').innerHTML="";updateNavHint();$('out').innerHTML=syncPanel();return}let d=D(),p=d.p,g=d.g,html='';$('nav').innerHTML=renderNavigation();updateNavHint();if(tab==='Admin'&&typeof FutebolBilling!=='undefined')html=FutebolBilling.adminPanel();if(tab==='Resumo')html=renderSummary();if(tab==='Times')html=renderTeams();if(tab==='Jogadores')html=renderPlayers();if(tab==='Mensalidades')html=renderMonthly();if(tab==='Assadores')html=renderGrill();if(tab==='Jogos')html=renderGames();if(tab==='Contas a pagar')html=renderPayables();if(tab==='Financeiro')html=renderFinancePeriod();if(tab==='Multas')html=renderFines();if(tab==='Presenças'){let s=d.s[day]||{};html=`<div class="card"><input type="date" value="${day}" onchange="day=this.value;render()"><p>⚠️ Pendente · ✅ Confirmado · ❎ Substituto · ❌ Ausente · 🍖 Churrasco</p><button onclick="guest()">+ Convidado</button></div>`+table(['Jogador','Presença','🍖'],p.filter(x=>x.a).map(x=>[x.t+' '+esc(x.n),`<select onchange="presence(${p.indexOf(x)},this.value)">${['⚠️','✅','❎','❌'].map(v=>`<option ${v===(s[x.n]?.status||'⚠️')?'selected':''}>${v}</option>`).join('')}</select>`, `<input type="checkbox" ${s[x.n]?.bbq?'checked':''} onchange="bbq(${p.indexOf(x)},this.checked)">`]))+`<div class="card"><textarea id="wa" readonly>${esc(wa())}</textarea><button onclick="copyWA()">Copiar lista WhatsApp</button></div>`}if(tab==='Configurações')html=syncPanel()+"<div class=\"card backup-card\"><h2>Backup dos dados</h2><button onclick=\"backup()\">Exportar backup</button> <label>Restaurar backup <input type=\"file\" accept=\".json\" onchange=\"restore(this)\"></label><p><small>Exporte um backup antes de migrar ou restaurar dados.</small></p></div>";$('out').innerHTML=viewHeading()+html}const playerFilters = {name:'',team:'',status:''};
+}function editRate(){
+  if(!canEdit())return;
+  const d=D(),previous=fieldRate(d),v=prompt('Valor por jogo (apenas próximos jogos)',previous);
+  if(v===null||!v.trim())return;
+  const n=Number(v.replace(',','.'));
+  if(!Number.isFinite(n)||n<0)return alert('Valor inválido');
+  if(!canEdit()||n===previous)return;
+  if(financeDraftIsDirty()&&!confirm('Salvar o valor por jogo e descartar as alterações não salvas no formulário financeiro?'))return;
+  change(()=>d.rate=n);
+}function totals(d){let m=d.p.reduce((s,p)=>s+sum(p.m),0),f=Object.entries(d.f),extra=sum(d.f['Outras Entradas/Saldos']||[]),expenses=f.filter(([k])=>k!=='Outras Entradas/Saldos'&&k!=='Receita do Mês').reduce((s,[k,v])=>s+(k==='Horário (Campo)'?Array.from({length:12},(_,i)=>fieldCost(d,i)).reduce((a,b)=>a+b,0):sum(v)),0),fine=d.fine.reduce((s,x)=>s+(x.paid?x.v:0),0);return [m,extra,fine,expenses,m+extra+fine-expenses+(d.cashAdjustment||0)+openingCash(d)]}function monthlyStatusClass(value){return value==='Isento'?'monthly-status-exempt':value==='Parou'?'monthly-status-stopped':''}function monthlyRecord(value){let className=monthlyStatusClass(value);return className?'<span class="monthly-status '+className+'">'+esc(value)+'</span>':esc(value)}function render(){incomeDraft=null;extraDraft=null;cashAdjustmentDraft=null;setAppLayout();if(typeof FutebolBilling!=="undefined"&&FutebolBilling.gate()){$('headerSettings').hidden=true;updateHeaderActions();if(!$('headerSignOut').hidden)$('nav').replaceChildren();updateNavHint();return;}if(!db){$('nav').innerHTML="";updateNavHint();$('out').innerHTML=syncPanel();return}let d=D(),p=d.p,g=d.g,html='';$('nav').innerHTML=renderNavigation();updateNavHint();if(tab==='Admin'&&typeof FutebolBilling!=='undefined')html=FutebolBilling.adminPanel();if(tab==='Resumo')html=renderSummary();if(tab==='Times')html=renderTeams();if(tab==='Jogadores')html=renderPlayers();if(tab==='Mensalidades')html=renderMonthly();if(tab==='Assadores')html=renderGrill();if(tab==='Jogos')html=renderGames();if(tab==='Contas a pagar')html=renderPayables();if(tab==='Financeiro')html=renderFinancePeriod();if(tab==='Multas')html=renderFines();if(tab==='Presenças'){let s=d.s[day]||{};html=`<div class="card"><input type="date" value="${day}" onchange="day=this.value;render()"><p>⚠️ Pendente · ✅ Confirmado · ❎ Substituto · ❌ Ausente · 🍖 Churrasco</p><button onclick="guest()">+ Convidado</button></div>`+table(['Jogador','Presença','🍖'],p.filter(x=>x.a).map(x=>[x.t+' '+esc(x.n),`<select onchange="presence(${p.indexOf(x)},this.value)">${['⚠️','✅','❎','❌'].map(v=>`<option ${v===(s[x.n]?.status||'⚠️')?'selected':''}>${v}</option>`).join('')}</select>`, `<input type="checkbox" ${s[x.n]?.bbq?'checked':''} onchange="bbq(${p.indexOf(x)},this.checked)">`]))+`<div class="card"><textarea id="wa" readonly>${esc(wa())}</textarea><button onclick="copyWA()">Copiar lista WhatsApp</button></div>`}if(tab==='Configurações')html=syncPanel()+"<div class=\"card backup-card\"><h2>Backup dos dados</h2><button onclick=\"backup()\">Exportar backup</button> <label>Restaurar backup <input type=\"file\" accept=\".json\" onchange=\"restore(this)\"></label><p><small>Exporte um backup antes de migrar ou restaurar dados.</small></p></div>";$('out').innerHTML=viewHeading()+html}const playerFilters = {name:'',team:'',status:''};
 let playerFormTrigger = null;
 let playerDraftBaseline = null;
 const playerDraftFields = ['player-name','player-team','player-status'];
@@ -351,7 +360,7 @@ function saveExtra(event){
 function deleteExtra(i){
   if(!requireViewMonth()||!canEdit())return;
   const state=extraState(D(),month),item=state.items[i];
-  if(state.conflict||!item||!confirmFinanceDeletion('Excluir a despesa "'+item.description+'" de '+money(item.value)+'? O saldo será atualizado.'))return;
+  if(state.conflict||!item||!confirmFinanceChange('Excluir a despesa "'+item.description+'" de '+money(item.value)+'? O saldo será atualizado.'))return;
   change(()=>writeExtras(D(),month,state.items.filter((_,index)=>i!==index)));extraDraft=null;$('extra-add')?.focus({preventScroll:true});
 }
 function renderExtras(d,annual){
@@ -538,7 +547,7 @@ function captureFinanceEditor(draft,ids) {
 function financeDraftIsDirty(draft=activeFinanceDraft()) {
   return !!draft&&draft.fields.some((id,i)=>!$(id)||$(id).validity?.badInput||$(id).value!==draft.baseline[i]);
 }
-function confirmFinanceDeletion(message) {
+function confirmFinanceChange(message) {
   return confirm(message+(financeDraftIsDirty()?'\n\nAs alterações não salvas no formulário financeiro serão descartadas.':''));
 }
 function prepareFinanceEditor() {
@@ -786,7 +795,7 @@ function saveIncome(event) {
 function deleteIncome(i) {
   if(!requireViewMonth()||!canEdit())return;
   const state=incomeState(D(),month),item=state.items[i];
-  if(state.conflict||!item||!confirmFinanceDeletion('Excluir a entrada "'+item.description+'" de '+money(item.value)+'? '+(item.cash===false?'O caixa não será alterado.':'O saldo será atualizado.')))return;
+  if(state.conflict||!item||!confirmFinanceChange('Excluir a entrada "'+item.description+'" de '+money(item.value)+'? '+(item.cash===false?'O caixa não será alterado.':'O saldo será atualizado.')))return;
   const items=state.items.filter((_,index)=>index!==i);
   change(()=>writeIncomeItems(D(),month,items));incomeDraft=null;$('income-add')?.focus({preventScroll:true});
 }
@@ -841,14 +850,14 @@ function confirmCarryover(){
   if(!info||info.invalid||info.amount===null||info.owed!==0||!$('carryover-checked')?.checked)return;
   if(info.record?.amountCents===info.amount)return;
   const isUpdate=!!info.record,projected=info.nextBalance-openingCash(info.target)+info.amount/100;
-  if(!confirm((isUpdate?'Atualizar':'Transportar')+' o saldo de '+info.year+' ('+money(info.amount/100)+') como saldo inicial de '+info.next+'?\nSaldo do próximo exercício após transporte: '+money(projected)+'. Nenhum lançamento de receita ou despesa será criado.'))return;
+  if(!confirmFinanceChange((isUpdate?'Atualizar':'Transportar')+' o saldo de '+info.year+' ('+money(info.amount/100)+') como saldo inicial de '+info.next+'?\nSaldo do próximo exercício após transporte: '+money(projected)+'. Nenhum lançamento de receita ou despesa será criado.'))return;
   change(()=>{info.target.openingBalance={fromYear:info.year,amountCents:info.amount,confirmedAt:new Date().toISOString()};});
 }
 function removeCarryover(){
   if(!canEdit()||tab!=='Financeiro')return;
   const info=yearCarryInfo(Y());
   if(!info||info.invalid||!info.record)return;
-  if(!confirm('Remover apenas o saldo inicial transportado para '+info.next+' de '+money(info.record.amountCents/100)+'? Os lançamentos dos dois exercícios serão mantidos.'))return;
+  if(!confirmFinanceChange('Remover apenas o saldo inicial transportado para '+info.next+' de '+money(info.record.amountCents/100)+'? Os lançamentos dos dois exercícios serão mantidos.'))return;
   change(()=>{delete info.target.openingBalance;});
 }
 function renderCarryover(d){
