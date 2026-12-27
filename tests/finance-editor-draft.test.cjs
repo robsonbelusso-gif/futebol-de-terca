@@ -153,3 +153,42 @@ for(let i=0;i<open.length;i++){
  }
 }
 test('no draft category editing retains one value prompt, no confirmation',()=>{const f=categoryFixture();f.response('22');f.run(editCategory);assert.equal(f.valuePrompts.length,1);assert.equal(f.prompts.length,0);assert.equal(f.run('D().f.Churrasco[0]'),22);assert.equal(f.count,1);});
+
+// Changing the future field rate or carrying the closing balance rerenders the
+// same Finance screen. Each must acknowledge a changed (not empty) draft.
+for(let i=0;i<open.length;i++)for(const scenario of ['decline','accept','unchanged','cancel','invalid','negative','same','readonly']){
+ test('rate '+prefix[i]+' '+scenario,()=>{
+   const f=fixture(html,scenario==='accept');f.run("D().rate=100;D().g.push(['2026-01-06',2,1,75,'2026-01-06']);D().cashAdjustment=55;");
+   const before=f.db,oldTotal=f.run('totals(D())[4]');f.run(open[i]);const field=f.fields.get(changed[i]);
+   if(scenario!=='unchanged')field.value=fieldValues[i];
+   f.response(({cancel:null,invalid:'abc',negative:'-4',same:'100,00'})[scenario]??(scenario==='cancel'?null:'112,34'));
+   if(scenario==='readonly')f.permit(false);
+   f.run('editRate()');
+   assert.equal(f.valuePrompts.length,scenario==='readonly'?0:1);
+   if(scenario!=='readonly')assert.match(f.valuePrompts[0][0],/apenas próximos jogos/);
+   const warns=['decline','accept'].includes(scenario);
+   assert.equal(f.prompts.length,warns?1:0);
+   if(warns)assert.match(f.prompts[0],/Salvar o valor por jogo e descartar as alterações não salvas/);
+   const applied=['accept','unchanged'].includes(scenario);
+   if(applied){const expected=JSON.parse(before);expected['2026'].rate=112.34;assert.deepEqual(JSON.parse(f.db),expected);assert.equal(f.count,1);assert.equal(f.rendered,1);assert.equal(f.run('activeFinanceDraft()'),null);assert.equal(f.run('totals(D())[4]'),oldTotal);}
+   else{assert.equal(f.db,before);assert.equal(f.count,0);assert.equal(f.rendered,0);assert.equal(f.fields.get(changed[i]),field);assert.equal(field.value,fieldValues[i]);}
+ });
+}
+test('rate with no draft has existing single value prompt and no extra confirmation',()=>{
+ const f=fixture(html),before=JSON.parse(f.db);f.response('0');f.run('editRate()');before['2026'].rate=0;
+ assert.equal(f.prompts.length,0);assert.equal(f.valuePrompts.length,1);assert.equal(f.count,1);assert.deepEqual(JSON.parse(f.db),before);
+});
+for(let i=0;i<open.length;i++)for(const action of ['confirmCarryover','removeCarryover'])for(const scenario of ['decline','accept','unchanged']){
+ test(action+' '+prefix[i]+' '+scenario,()=>{
+   const f=fixture(html,scenario!=='decline');f.run("month=11;D().cashAdjustment=420.25;db['2027'].f['Outras Entradas/Saldos'][0]=20;");
+   if(action==='removeCarryover')f.run("db['2027'].openingBalance={fromYear:'2026',amountCents:42025,confirmedAt:'2026-12-27T00:00:00Z'}");
+   f.nodes.set('carryover-checked',{checked:true});f.run(open[i]);const field=f.fields.get(changed[i]);if(scenario!=='unchanged')field.value=fieldValues[i];
+   const before=f.db;f.run(action+'()');
+   assert.equal(f.prompts.length,1);assert.match(f.prompts[0],action==='confirmCarryover'?/Transportar o saldo de 2026/:/Remover apenas o saldo inicial transportado para 2027/);
+   if(scenario==='unchanged')assert.doesNotMatch(f.prompts[0],/alterações não salvas/);else assert.match(f.prompts[0],/alterações não salvas.*descartadas/);
+   if(scenario==='decline'){assert.equal(f.db,before);assert.equal(f.count,0);assert.equal(f.rendered,0);assert.equal(f.fields.get(changed[i]),field);assert.equal(field.value,fieldValues[i]);}
+   else{const expected=JSON.parse(before),actual=JSON.parse(f.db);if(action==='confirmCarryover'){assert.equal(actual['2027'].openingBalance.amountCents,42025);assert.equal(actual['2027'].openingBalance.fromYear,'2026');assert.ok(actual['2027'].openingBalance.confirmedAt);expected['2027'].openingBalance=actual['2027'].openingBalance;}else delete expected['2027'].openingBalance;
+     assert.deepEqual(actual,expected);assert.equal(f.count,1);assert.equal(f.rendered,1);assert.equal(f.run('activeFinanceDraft()'),null);
+   }
+ });
+}
