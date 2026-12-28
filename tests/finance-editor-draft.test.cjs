@@ -192,3 +192,21 @@ for(let i=0;i<open.length;i++)for(const action of ['confirmCarryover','removeCar
    }
  });
 }
+
+// Direct Cancel is also a discard action, but cannot save or change a record.
+const cancelAction=['cancelIncomeForm()','cancelExtraForm()','cancelCashAdjustment()'];
+for(let i=0;i<open.length;i++){
+ test('direct Cancel keeps dirty '+prefix[i]+' on refusal',()=>{
+  const f=fixture(html,false);f.run(open[i]);const field=f.fields.get(changed[i]);field.value=fieldValues[i];const before=f.db;
+  f.run(cancelAction[i]);assert.equal(f.prompts.length,1);assert.match(f.prompts[0],/Descartar/);
+  assert.equal(f.fields.get(changed[i]),field);assert.equal(field.value,fieldValues[i]);assert.equal(f.db,before);assert.equal(f.count,0);
+ });
+ test('direct Cancel closes dirty '+prefix[i]+' after acceptance',()=>{
+  const f=fixture(html,true);f.run(open[i]);f.fields.get(changed[i]).value=fieldValues[i];const before=f.db;
+  f.run(cancelAction[i]);assert.equal(f.prompts.length,1);assert.equal(f.nodes.get(prefix[i]+'-form').innerHTML,'');assert.equal(f.run('activeFinanceDraft()'),null);assert.equal(f.count,0);assert.equal(f.db,before);
+ });
+ test('direct Cancel untouched or restored '+prefix[i]+' is silent',()=>{
+  const f=fixture(html,false);f.run(open[i]);const before=f.db;f.run(cancelAction[i]);assert.equal(f.prompts.length,0);assert.equal(f.run('activeFinanceDraft()'),null);
+  f.run(open[i]);const field=f.fields.get(changed[i]),original=field.value;field.value=fieldValues[i];field.value=original;f.run(cancelAction[i]);assert.equal(f.prompts.length,0);assert.equal(f.run('activeFinanceDraft()'),null);assert.equal(f.count,0);assert.equal(f.db,before);
+ });
+}
