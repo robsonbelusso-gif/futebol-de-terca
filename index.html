@@ -360,7 +360,7 @@ function extraForm(i){
   captureFinanceEditor(extraDraft,['extra-description','extra-value']);
   $('extra-form').scrollIntoView({block:'nearest'});$('extra-description').focus();
 }
-function cancelExtraForm(){extraDraft=null;$('extra-form')?.replaceChildren();$('extra-add')?.focus({preventScroll:true});}
+function cancelExtraForm(){if(financeDraftIsDirty(extraDraft)&&!confirm('Descartar as alterações não salvas neste formulário financeiro?'))return;extraDraft=null;$('extra-form')?.replaceChildren();$('extra-add')?.focus({preventScroll:true});}
 function saveExtra(event){
   event.preventDefault();const draft=extraDraft;
   if(!draft||tab!=='Financeiro'||Y()!==draft.year||month!==draft.month||!requireViewMonth()||!canEdit())return;
@@ -793,6 +793,7 @@ function openIncomeForm(i) {
   $('income-form').scrollIntoView({block:'nearest'});$('income-description').focus();
 }
 function cancelIncomeForm() {
+  if(financeDraftIsDirty(incomeDraft)&&!confirm('Descartar as alterações não salvas neste formulário financeiro?'))return;
   incomeDraft=null;$('income-form')?.replaceChildren();$('income-add')?.focus({preventScroll:true});
 }
 function saveIncome(event) {
@@ -935,7 +936,7 @@ function openCashAdjustment(){
   captureFinanceEditor(cashAdjustmentDraft,['cash-adjustment-direction','cash-adjustment-value','cash-adjustment-reason']);
   $('cash-adjustment-form').scrollIntoView({block:'nearest'});$('cash-adjustment-direction').focus();
 }
-function cancelCashAdjustment(){cashAdjustmentDraft=null;$('cash-adjustment-form')?.replaceChildren();$('cash-adjustment-add')?.focus({preventScroll:true});}
+function cancelCashAdjustment(){if(financeDraftIsDirty(cashAdjustmentDraft)&&!confirm('Descartar as alterações não salvas neste formulário financeiro?'))return;cashAdjustmentDraft=null;$('cash-adjustment-form')?.replaceChildren();$('cash-adjustment-add')?.focus({preventScroll:true});}
 function saveCashAdjustment(event){
   event.preventDefault();
   const draft=cashAdjustmentDraft;
