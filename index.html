@@ -1481,21 +1481,22 @@ function renderGrill() {
   const rows = grillRows();
   return '<div class="card"><h2>Assadores ' + Y() +
     '</h2><p>Uma dupla na segunda terça-feira de cada mês.</p>' +
-    '<div class="grill-toolbar"><button type="button" class="primary-button" onclick="grillForm(-1)">+ Dupla</button>' +
+    '<div class="grill-toolbar"><button id="grill-add" type="button" class="primary-button" onclick="grillForm(-1)">+ Dupla</button>' +
     '<button id="grillListToggle" type="button" aria-controls="grillSharePanel" aria-expanded="' + grillListOpen + '" onclick="toggleGrillList()">' +
     (grillListOpen ? 'Ocultar lista' : 'Lista para WhatsApp') + '</button></div><div id="grillSharePanel" ' + (grillListOpen ? '' : 'hidden') + '>' +
     (grillListOpen ? renderGrillList() : '') + '</div><div id="grillForm"></div></div>' +
     (rows.length ? rows.map((row, index) => {
       const parts = String(row.date || '').split('-');
       const date = parts.length === 3 ? parts[2] + '/' + parts[1] : row.date;
+      const dateLabel = esc(formatDateBR(row.date) || 'data não informada');
       return '<div class="card grill-row"><div class="grill-date"><strong>' +
         esc(months[Number(parts[1]) - 1] || '') + '</strong><small>' + esc(date) + '</small></div>' +
         '<div class="grill-players"><div>🔵 ' + esc(row.blue || 'A definir') +
         '</div><div>🔴 ' + esc(row.red || 'A definir') + '</div></div>' +
-        '<div class="grill-actions"><label><input type="checkbox" ' + (row.done ? 'checked ' : '') +
+        '<div class="grill-actions"><label><input type="checkbox" aria-label="Já assaram — dupla de ' + dateLabel + '" ' + (row.done ? 'checked ' : '') +
         'onchange="grillDone(' + index + ',this.checked,this)"> ✅ Já assaram</label>' +
-        '<div><button onclick="grillForm(' + index + ')">Editar</button> ' +
-        '<button onclick="grillDelete(' + index + ')">Excluir</button></div></div></div>';
+        '<div><button id="grill-edit-' + index + '" type="button" aria-label="Editar dupla de ' + dateLabel + '" onclick="grillForm(' + index + ')">Editar</button> ' +
+        '<button type="button" aria-label="Excluir dupla de ' + dateLabel + '" onclick="grillDelete(' + index + ')">Excluir</button></div></div></div>';
     }).join('') : '<div class="card">Nenhuma dupla cadastrada neste exercício.</div>');
 }
 
@@ -1510,6 +1511,7 @@ function grillOptions(team, selected) {
 
 const grillDraftFields = ['grillDate','grillBlue','grillRed'];
 let grillDraftBaseline = null;
+let grillFormTriggerId = '';
 function hasGrillDraft() {
   return grillDraftBaseline !== null && grillDraftFields.every(id => $(id));
 }
@@ -1524,20 +1526,26 @@ function mayDiscardGrillDraft(action) {
 }
 function cancelGrillForm() {
   if (!mayDiscardGrillDraft('Cancelar a edição')) return;
+  const triggerId = grillFormTriggerId;
   grillDraftBaseline = null;
+  grillFormTriggerId = '';
   render();
+  ($(triggerId) || $('grill-add'))?.focus?.({preventScroll:true});
 }
 function grillForm(index) {
   if (!canEdit() || !mayDiscardGrillDraft('Abrir outro formulário')) return;
   const row = grillRows()[index] || { date: Y() + '-01-01', blue: '', red: '', done: false };
-  $('grillForm').innerHTML = '<form class="grill-form" onsubmit="grillSubmit(event,' + index + ')">' +
-    '<label>Data<input id="grillDate" type="date" required min="' + Y() + '-01-01" max="' +
+  grillFormTriggerId = index < 0 ? 'grill-add' : 'grill-edit-' + index;
+  const formHeading = index < 0 ? 'Nova dupla' : 'Editar dupla de ' + formatDateBR(row.date);
+  $('grillForm').innerHTML = '<form class="grill-form" aria-labelledby="grill-form-heading" onsubmit="grillSubmit(event,' + index + ')">' +
+    '<h3 id="grill-form-heading" tabindex="-1">' + esc(formHeading) + '</h3><label>Data<input id="grillDate" type="date" required min="' + Y() + '-01-01" max="' +
     Y() + '-12-31" value="' + esc(row.date) + '"></label>' +
     '<label>' + esc(teamLabel('🔵')) + '<select id="grillBlue">' + grillOptions('🔵', row.blue) + '</select></label>' +
     '<label>' + esc(teamLabel('🔴')) + '<select id="grillRed">' + grillOptions('🔴', row.red) + '</select></label>' +
     '<div><button type="submit">Salvar dupla</button> <button type="button" onclick="cancelGrillForm()">Cancelar</button></div></form>';
   grillDraftBaseline = {year:Y(),values:grillDraftFields.map(id=>$(id).value)};
   $('grillForm').scrollIntoView({ block: 'center' });
+  $('grill-form-heading')?.focus?.({preventScroll:true});
 }
 
 function grillSubmit(event, index) {
