@@ -82,7 +82,7 @@ function renderPayables(){
   }),'payables-table');
 }
 function fieldPaymentScore(game){
-  return 'Vermelho '+game[1]+' × '+game[2]+' Azul';
+  return teamName('🔴')+' '+game[1]+' × '+game[2]+' '+teamName('🔵');
 }
 function fieldPaymentDetails(game){
   const amount=game[3]??100;
