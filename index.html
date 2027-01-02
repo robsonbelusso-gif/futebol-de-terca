@@ -493,7 +493,7 @@ function mayDiscardGameDraft(action) {
 let gamesScoreFilter = 'all';
 function setGamesScoreFilter(value) {
   const field = $('gamesScoreFilter');
-  if (!field || !['all','missing'].includes(value) || value === gamesScoreFilter) return;
+  if (!field || !['all','missing','played'].includes(value) || value === gamesScoreFilter) return;
   if (!mayDiscardGameDraft('Mudar o filtro')) {
     field.value = gamesScoreFilter;
     field.focus({preventScroll:true});
@@ -1239,15 +1239,16 @@ function renderGames() {
   const selected = gamesMonth < 0 ? null : String(gamesMonth + 1).padStart(2,'0');
   const periodGames = D().g.map((game,index) => ({game,index}))
     .filter(({game}) => selected === null || game[0].slice(5,7) === selected);
-  const visibleGames = periodGames.filter(({game}) => gamesScoreFilter === 'all' || !playedGame(game));
+  const visibleGames = periodGames.filter(({game}) => gamesScoreFilter === 'all' || (gamesScoreFilter === 'played' ? playedGame(game) : !playedGame(game)));
   const scoreFilter = '<label class="team-hint" for="gamesScoreFilter">Placar</label> ' +
     '<select id="gamesScoreFilter" onchange="setGamesScoreFilter(this.value)">' +
     '<option value="all"' + (gamesScoreFilter === 'all' ? ' selected' : '') + '>Todos os jogos</option>' +
-    '<option value="missing"' + (gamesScoreFilter === 'missing' ? ' selected' : '') + '>Sem placar</option></select>';
+    '<option value="missing"' + (gamesScoreFilter === 'missing' ? ' selected' : '') + '>Sem placar</option>' +
+    '<option value="played"' + (gamesScoreFilter === 'played' ? ' selected' : '') + '>Com placar</option></select>';
   const period = selected === null ? 'Ano todo' : periodMonthNames[gamesMonth];
   const count = visibleGames.length + (visibleGames.length === 1 ? ' jogo' : ' jogos');
   const summary = '<div class="games-results"><p id="gamesResults" role="status" tabindex="-1"><strong>' + count +
-    '</strong>' + (gamesScoreFilter === 'missing' ? ' sem placar de ' + periodGames.length : '') +
+    '</strong>' + (gamesScoreFilter === 'all' ? '' : (gamesScoreFilter === 'played' ? ' com placar de ' : ' sem placar de ') + periodGames.length) +
     ' · ' + esc(period) + ' de ' + esc(Y()) + '</p>' +
     (selected !== null || gamesScoreFilter !== 'all'
       ? '<button type="button" onclick="resetGameFilters()">Limpar filtros</button>' : '') + '</div>';
@@ -1271,7 +1272,7 @@ function renderGames() {
     'onchange="setSeasonEnded(this.checked,this)"><span>Temporada encerrada<small>Marque para mostrar o campeão no Resumo.</small></span></label></div>' +
     '<p class="team-hint">O encerramento considera somente jogos com placar. Desmarque para voltar à temporada em andamento.</p><div id="gameForm"></div></div>' +
     summary + (visibleGames.length ? table(['Data', esc(red), esc(blue), 'Ações'], rows, 'games-table') : '<p class="card">' +
-      (periodGames.length ? 'Todos os jogos deste período já têm placar.' :
+      (periodGames.length ? (gamesScoreFilter === 'played' ? 'Nenhum jogo deste período tem placar registrado.' : 'Todos os jogos deste período já têm placar.') :
         selected === null ? 'Nenhum jogo cadastrado neste exercício.' : 'Nenhum jogo em ' + periodMonthNames[gamesMonth] + ' de ' + Y() + '.') + '</p>');
 }
 
