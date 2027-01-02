@@ -54,6 +54,8 @@ function writeTeam(id = selectedTeam) {
 
 function selectTeam(id) {
   if (!teamRecords().some(team => team.id === id)) return;
+  const nameInput = $('teamName');
+  if (nameInput && nameInput.value !== nameInput.defaultValue && !confirm('Descartar o nome do time que ainda não foi salvo?')) return;
   selectedTeam = id; selectedTeamPosition = selectedTeamPlayer = null;
   render();
   $('team-choice-' + (id === '🔴' ? 'red' : 'blue'))?.focus?.({preventScroll:true});
