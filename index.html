@@ -222,7 +222,13 @@ function savePlayer(event,i) {
   if (i >= 0 && !player) return;
   if (!canEdit()) return;
   const savedIndex=player ? i : players.length;
-  change(()=>{if(player)Object.assign(player,fields);else players.push({...fields,v:50,m:Array(12).fill(null)});});
+  const previousCount = $('player-count');
+  let applied = false;
+  change(()=>{if(player)Object.assign(player,fields);else players.push({...fields,v:50,m:Array(12).fill(null)});applied=true;});
+  if(applied && !playerMatches(players[savedIndex])) {
+    const count = $('player-count');
+    if(count && count !== previousCount && count.isConnected) count.textContent += ' · Este jogador está fora dos filtros atuais; limpe os filtros para encontrá-lo.';
+  }
   (document.querySelector('[data-player-edit="' + savedIndex + '"]') || $('player-new'))?.focus({preventScroll:true});
   clearPlayerDraft();
 }
