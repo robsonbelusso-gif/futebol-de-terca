@@ -1514,11 +1514,12 @@ function renderGrill() {
 
 function grillOptions(team, selected) {
   const names = D().p.filter(player => player.a && player.t === team).map(player => player.n);
-  if (selected && !names.includes(selected)) names.push(selected);
+  const outsideTeam = !!selected && !names.includes(selected);
+  if (outsideTeam) names.push(selected);
   return '<option value="">A definir</option>' + [...new Set(names)]
     .sort((a, b) => a.localeCompare(b, 'pt-BR'))
     .map(name => '<option value="' + esc(name) + '" ' + (name === selected ? 'selected' : '') +
-      '>' + esc(name) + '</option>').join('');
+      '>' + esc(name) + (outsideTeam && name === selected ? ' — fora da lista de ativos do time' : '') + '</option>').join('');
 }
 
 const grillDraftFields = ['grillDate','grillBlue','grillRed'];
