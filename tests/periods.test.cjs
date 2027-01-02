@@ -32,7 +32,7 @@ test('invalid saved preferences fall back safely to annual view',()=>{
   a.stored.set('futebol-view-preferences-v1','not json');a.run('restoreViewPreferences()');assert.equal(a.run('month'),-1);
 });
 test('annual monthly view totals cash and opens each month without changing records',()=>{
-  const a=app();a.run("D().p=[{n:'Teste',t:'🔴',a:true,v:50,m:[50,100,null,null,null,null,null,null,null,null,null,null]}]");const before=a.run('JSON.stringify(db)');const html=a.run('renderMonthly()');assert.match(html,/Recebido no ano:.*150,00/);assert.equal((html.match(/Abrir mês/g)||[]).length,12);assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);
+  const a=app();a.run("D().p=[{n:'Teste',t:'🔴',a:true,v:50,m:[50,100,null,null,null,null,null,null,null,null,null,null]}]");const before=a.run('JSON.stringify(db)');const html=a.run('renderMonthly()');assert.match(html,/Recebido no ano:.*150,00/);assert.equal((html.match(/>Abrir mês<\/button>/g)||[]).length,12);assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);
   a.run("tab='Mensalidades';setViewMonth(1)");assert.equal(a.run('month'),1);assert.match(a.el('out').innerHTML,/Pagos/);
 });
 test('annual financial categories sum months and paid games without mutating extras',()=>{
@@ -55,4 +55,21 @@ test('annual sentinel is never treated as a credit installment',()=>{
 });
 test('view preferences do not save or modify operational data',()=>{
   const a=app();const before=a.run('JSON.stringify(db)');a.run("selectExercise('2027');setViewMonth(2);selectTab('Mensalidades');selectTab('Resumo')");assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);assert.ok(a.stored.has('futebol-view-preferences-v1'));
+});
+
+test('annual months have distinct accessible names and focus the chosen period',()=>{
+  const a=app();a.run("tab='Mensalidades';selectExercise('2027');setViewMonth(-1)");
+  const before=a.run('JSON.stringify(db)');
+  const html=a.run('renderMonthly()');
+  const labels=[...html.matchAll(/aria-label="Abrir mês de ([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(labels.length,12);assert.equal(new Set(labels).size,12);
+  assert.equal(labels[0],'Janeiro de 2027');assert.equal(labels[11],'Dezembro de 2027');
+  let focuses=0;a.el('monthlyMonth').focus=()=>focuses++;
+  a.run('openAnnualMonthlyPeriod(-1);openAnnualMonthlyPeriod(12);openAnnualMonthlyPeriod("1")');
+  assert.equal(focuses,0);assert.equal(a.run('month'),-1);
+  a.run('openAnnualMonthlyPeriod(5)');
+  assert.equal(focuses,1);assert.equal(a.run('month'),5);
+  a.run('openAnnualMonthlyPeriod(2)');
+  assert.equal(focuses,1);assert.equal(a.run('month'),5);
+  assert.equal(a.run('JSON.stringify(db)'),before);assert.equal(a.run('saves'),0);
 });

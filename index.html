@@ -731,13 +731,18 @@ function requireViewMonth() {
   if (Number.isInteger(month) && month >= 0 && month <= 11) return true;
   alert('Escolha um mês para fazer este lançamento. A opção Ano todo é uma visão de consulta.');return false;
 }
+function openAnnualMonthlyPeriod(index) {
+  if(tab!=='Mensalidades'||month!==-1||!Number.isInteger(index)||index<0||index>11)return;
+  if(setViewMonth(index)===false)return;
+  $('monthlyMonth')?.focus();
+}
 function renderAnnualMonthly(players) {
   const rows = months.map((name,index) => {
     const counts = {};
     for (const player of players) {const key = monthlyGroup(player,Y(),index);counts[key] = (counts[key] || 0) + 1;}
     const labels = {paid:'quitadas',pending:'pendentes',exempt:'isentas',stopped:'Parou',scheduled:'compensações programadas'};
     const summary = Object.entries(labels).filter(([key]) => counts[key]).map(([key,label]) => counts[key] + ' ' + label).join(' · ') || 'Sem jogadores';
-    return [name,money(sum(players.map(player => player.m[index]))),'<small>' + esc(summary) + '</small><br><button type="button" onclick="setViewMonth(' + index + ')">Abrir mês</button>'];
+    return [name,money(sum(players.map(player => player.m[index]))),'<small>' + esc(summary) + '</small><br><button type="button" aria-label="' + esc('Abrir mês de ' + periodMonthNames[index] + ' de ' + Y()) + '" onclick="openAnnualMonthlyPeriod(' + index + ')">Abrir mês</button>'];
   });
   return '<div class="card"><h2>Mensalidades do ano · ' + Y() + '</h2><p>Abra um mês para registrar pagamentos e consultar as listas de jogadores.</p></div>' + table(['Mês','Recebido','Situação / detalhes'],rows,'monthly-table annual-monthly');
 }
