@@ -317,6 +317,7 @@ function saveGame(i){
   const invalid=fields.find(field=>field.validity?.badInput||field.validity?.valid===false);
   if(invalid){alert('Confira a data e os dois placares.');invalid.focus?.();return;}
   persistGame(i,...fields.map(field=>field.value));
+  if(tab==='Jogos' && fields[0].isConnected===false) $('gamesResults')?.focus?.({preventScroll:true});
 }
 function game(i){
   if(!canEdit())return;
