@@ -365,10 +365,10 @@ function saveExtra(event){
   event.preventDefault();const draft=extraDraft;
   if(!draft||tab!=='Financeiro'||Y()!==draft.year||month!==draft.month||!requireViewMonth()||!canEdit())return;
   const state=extraState(D(),month),error=$('extra-error');
-  const fail=message=>{if(error){error.hidden=false;error.textContent=message;}};
+  const fail=(message,field)=>{if(error){error.hidden=false;error.textContent=message;}field?.focus();};
   if(state.conflict||JSON.stringify(state.items)!==draft.snapshot)return fail('As despesas mudaram. Cancele e abra novamente.');
   const description=$('extra-description').value.trim(),value=parseIncomeValue($('extra-value').value);
-  if(!description||description.length>160||value===null)return fail('Informe a descrição e um valor pago maior que zero.');
+  if(!description||description.length>160||value===null)return fail('Informe a descrição e um valor pago maior que zero.', $(!description||description.length>160?'extra-description':'extra-value'));
   const items=state.items.map(x=>({...x})),item={description,value};
   if(draft.index<0)items.push(item);else items[draft.index]=item;
   if(!Number.isSafeInteger(items.reduce((n,x)=>n+incomeCents(x.value),0)))return fail('Valor total acima do limite permitido.');
@@ -806,10 +806,10 @@ function saveIncome(event) {
   const draft=incomeDraft;
   if(!draft||tab!=='Financeiro'||Y()!==draft.year||month!==draft.month||!requireViewMonth()||!canEdit())return;
   const state=incomeState(D(),month),error=$('income-error');
-  const fail=message=>{if(error){error.hidden=false;error.textContent=message;}};
+  const fail=(message,field)=>{if(error){error.hidden=false;error.textContent=message;}field?.focus();};
   if(state.conflict||JSON.stringify(state.items)!==draft.snapshot)return fail('As entradas mudaram. Cancele e abra novamente.');
   const description=$('income-description').value.trim(),value=parseIncomeValue($('income-value').value),cash=$('income-cash').value;
-  if(!description||description.length>160||value===null||!['yes','no'].includes(cash))return fail('Informe uma descrição, um valor maior que zero e se movimenta o caixa.');
+  if(!description||description.length>160||value===null||!['yes','no'].includes(cash))return fail('Informe uma descrição, um valor maior que zero e se movimenta o caixa.', $(!description||description.length>160?'income-description':value===null?'income-value':'income-cash'));
   const items=state.items.map(x=>({...x})),item=cash==='no'?{description,value,cash:false}:{description,value};
   if(draft.index<0)items.push(item);else items[draft.index]=item;
   if(![true,false].every(cash=>Number.isSafeInteger(items.filter(x=>(x.cash!==false)===cash).reduce((n,x)=>n+incomeCents(x.value),0))))return fail('Valor total acima do limite permitido.');
