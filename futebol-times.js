@@ -56,6 +56,7 @@ function selectTeam(id) {
   if (!teamRecords().some(team => team.id === id)) return;
   selectedTeam = id; selectedTeamPosition = selectedTeamPlayer = null;
   render();
+  $('team-choice-' + (id === '🔴' ? 'red' : 'blue'))?.focus?.({preventScroll:true});
 }
 
 function changeTeamSize(value) {
@@ -83,6 +84,7 @@ function chooseTeamPosition(key) {
   selectedTeamPosition = key;
   render();
   $('teamPositionPicker')?.scrollIntoView?.({ block: 'nearest' });
+  $('team-picker-heading')?.focus?.({preventScroll:true});
 }
 
 function teamPickPlayer(index) {
@@ -92,6 +94,7 @@ function teamPickPlayer(index) {
   selectedTeamPlayer = index;
   render();
   $('teamPitch')?.scrollIntoView?.({ block: 'nearest' });
+  $('teamPitch')?.focus?.({preventScroll:true});
 }
 
 function newLineupId() {
@@ -192,7 +195,13 @@ function teamMovePlayer(event) {
   });
 }
 
-function cancelTeamSelection() { selectedTeamPlayer = selectedTeamPosition = null; render(); }
+function cancelTeamSelection() {
+  const origin = selectedTeamPosition !== null ? 'team-position-' + selectedTeamPosition :
+    selectedTeamPlayer !== null ? 'team-player-' + selectedTeamPlayer : '';
+  selectedTeamPlayer = selectedTeamPosition = null;
+  render();
+  if (origin) $(origin)?.focus?.();
+}
 
 function renderTeams() {
   if (teamViewYear !== Y()) { teamViewYear = Y(); selectedTeamPosition = selectedTeamPlayer = null; }
@@ -201,22 +210,22 @@ function renderTeams() {
   const used = new Set(slots.map(([key]) => positionPlayer(key, team)?.player.lineupId).filter(Boolean));
   const bench = roster.filter(({ player }) => !player.lineupId || !used.has(player.lineupId));
   const candidate = selectedTeamPlayer !== null ? D().p[selectedTeamPlayer] : null;
-  let html = '<div class="team-tabs" aria-label="Escolher time">' + teamRecords().map(t =>
-    '<button type="button" aria-pressed="' + (t.id === selectedTeam) + '" onclick="selectTeam(\'' + t.id + '\')">' + esc(teamLabel(t.id)) + '</button>'
+  let html = '<div class="team-tabs" role="group" aria-label="Escolher time">' + teamRecords().map(t =>
+    '<button id="team-choice-' + (t.id === '🔴' ? 'red' : 'blue') + '" type="button" aria-pressed="' + (t.id === selectedTeam) + '" onclick="selectTeam(\'' + t.id + '\')">' + esc(teamLabel(t.id)) + '</button>'
   ).join('') + '</div><div class="teams-layout"><section class="card team-field-card" style="--team-color:' + team.color + '">' +
     '<div class="team-field-heading"><h2>' + esc(teamLabel(team.id)) + '</h2><label>Em campo<select aria-label="Número de jogadores em campo" onchange="changeTeamSize(this.value)">' +
     [5,7,11].map(size => '<option value="' + size + '" ' + (team.size === size ? 'selected' : '') + '>' + size + ' jogadores</option>').join('') +
     '</select></label></div><p class="team-hint">' + esc(candidate ? 'Agora toque na posição para ' + candidate.n + '.' : 'Toque numa posição e escolha o jogador. No computador, você também pode arrastar.') + '</p>' +
-    '<div id="teamPitch" class="team-pitch" aria-label="Campo de ' + esc(team.name) + '"><div class="pitch-center" aria-hidden="true"></div><div class="pitch-area pitch-area-top" aria-hidden="true"></div><div class="pitch-area pitch-area-bottom" aria-hidden="true"></div>' +
+    '<div id="teamPitch" class="team-pitch" role="group" tabindex="-1" aria-label="Campo de ' + esc(team.name) + '"><div class="pitch-center" aria-hidden="true"></div><div class="pitch-area pitch-area-top" aria-hidden="true"></div><div class="pitch-area pitch-area-bottom" aria-hidden="true"></div>' +
     slots.map(([key,label,x,y], number) => {
       const row = positionPlayer(key,team);
-      return '<button type="button" class="pitch-position ' + (selectedTeamPosition === key ? 'selected' : '') + '" style="--slot-x:' + x + '%;--slot-y:' + y + '%" aria-label="' + esc(label + ': ' + (row?.player.n || 'Vaga')) +
+      return '<button id="team-position-' + key + '" type="button" aria-pressed="' + (selectedTeamPosition === key) + '" class="pitch-position ' + (selectedTeamPosition === key ? 'selected' : '') + '" style="--slot-x:' + x + '%;--slot-y:' + y + '%" aria-label="' + esc(label + ': ' + (row?.player.n || 'Vaga')) +
         '" data-team-position="' + key + '" onclick="chooseTeamPosition(\'' + key + '\')"' +
         (row ? ' draggable="false" onpointerdown="teamPointerStart(event,' + row.index + ')"' : '') + '><span class="pitch-shirt" aria-hidden="true">' + (row ? (key === 'GK' ? '1' : String(number + 1)) : '+') +
         '</span><span class="pitch-player">' + esc(row?.player.n || 'Vaga') + '</span><span class="pitch-role">' + esc(label) + '</span></button>';
     }).join('') + '</div><div class="team-field-footer"><small>' + used.size + ' de ' + team.size + ' posições preenchidas · ' + bench.length + ' fora do campo</small><button type="button" onclick="clearTeamLineup()">Limpar escalação</button></div></section>' +
     '<aside class="team-sidebar">' + renderTeamPositionPicker() + '<section class="card"><h2>Jogadores fora do campo <small>(' + bench.length + ')</small></h2><p class="team-hint">Toque no jogador e depois numa posição.</p>' +
-    '<div class="team-roster">' + (bench.length ? bench.map(({player,index}) => '<button type="button" draggable="false" onpointerdown="teamPointerStart(event,' + index + ')" onclick="teamPickPlayer(' + index + ')" aria-pressed="' + (selectedTeamPlayer === index) + '">' +
+    '<div class="team-roster">' + (bench.length ? bench.map(({player,index}) => '<button id="team-player-' + index + '" type="button" draggable="false" onpointerdown="teamPointerStart(event,' + index + ')" onclick="teamPickPlayer(' + index + ')" aria-pressed="' + (selectedTeamPlayer === index) + '">' +
       '<span class="team-player-dot" aria-hidden="true">↗</span>' + esc(player.n) + '</button>').join('') : !roster.length ? '<p class="team-hint">Nenhum jogador ativo neste time. '+(!D().p.length?'Cadastre o primeiro jogador para montar a escalação.':'Escolha um jogador na lista de jogadores ou na opção Trazer jogador.')+'</p><button type="button" onclick="selectTab(\'Jogadores\')">Ir para Jogadores</button>' : '<p class="team-hint">Todos os jogadores ativos do time estão no campo.</p>') + '</div>' +
     (candidate ? '<button type="button" class="team-cancel" onclick="cancelTeamSelection()">Cancelar seleção</button>' : '') + '</section>' +
     '<section class="card"><h2>Editar time</h2><form class="team-edit-form" onsubmit="teamSaveName(event)"><label>Nome do time<input id="teamName" maxlength="48" required value="' + esc(team.name) + '"></label><button type="submit">Salvar nome</button></form><p class="team-hint">Nome e escalação deste exercício (' + Y() + ').</p></section>' +
@@ -231,7 +240,7 @@ function renderTeamPositionPicker() {
   const slot = currentTeamSlots().find(([key]) => key === selectedTeamPosition);
   if (!slot) return '';
   const lineup = teamLineup();
-  return '<section id="teamPositionPicker" class="card team-position-picker"><h2>' + esc(slot[1]) + '</h2><p class="team-hint">Escolha um jogador ativo do time. Quem já está no campo troca de posição.</p><div class="team-roster">' +
+  return '<section id="teamPositionPicker" class="card team-position-picker" aria-labelledby="team-picker-heading"><h2 id="team-picker-heading" tabindex="-1">' + esc(slot[1]) + '</h2><p class="team-hint">Escolha um jogador ativo do time. Quem já está no campo troca de posição.</p><div class="team-roster">' +
     eligibleTeamPlayers().map(({player,index}) => {
       const currentSlot = player.lineupId ? currentTeamSlots().find(([key]) => lineup[key] === player.lineupId) : undefined;
       return '<button type="button" onclick="teamPickPlayer(' + index + ')"><span>' + esc(player.n) + '</span><small>' + esc(currentSlot?.[1] || 'Fora do campo') + '</small></button>';
